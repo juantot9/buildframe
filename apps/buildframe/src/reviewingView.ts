@@ -25,7 +25,6 @@ import {
   diffMinimumWidth,
   historyStepKey,
   historyStepText,
-  historyStepWords,
   latestHeadMoveStep,
   shownFilePosition,
   jumpListRows,
@@ -111,7 +110,8 @@ import { clippedCode } from './reviewingWrappedCode.js';
 import { selectionSpan, sidePairs, type SidePair } from './reviewingDiffRows.js';
 import { balancedSibling, paneTitle, shownFocus } from './reviewingPaneTitle.js';
 import { reviewingOwnSettings } from './reviewingSettings.js';
-import { commitName, shortHash } from './reviewingHeadMoves.js';
+import { shortHash } from './reviewingHeadMoves.js';
+import { emptyChangesSentence } from './reviewingEmptyChanges.js';
 import { homeChoices } from './reviewingHomeRows.js';
 import { unchangedContentDelta } from './reviewingUnchangedKeys.js';
 
@@ -377,32 +377,6 @@ function responseMoment(state: ReviewingApplicationState, responseIdentity: stri
  * Whether code changed while the Message was answered; undefined until known.
  * Anyone's edits in that time count, not only the agent's.
  */
-/**
- * What an empty comparison says. After HEAD moved during the Review, Live
- * changes compare against the new commit, so the sentence names it, and the
- * way on gets its own line. A move that isn't a commit on top is a caution.
- */
-function emptyChangesSentence(state: ReviewingApplicationState): { readonly text: string; readonly caution: boolean } {
-  if (state.review?.source.kind !== 'live')
-    return { text: 'No changed files here. [f] shows all files.', caution: false };
-  const step = latestHeadMoveStep(state);
-  const move = step?.headMove;
-  if (step === undefined || move === undefined) {
-    return { text: 'No changes since your last commit. [f] shows all files.', caution: false };
-  }
-  const { label } = historyStepWords(step, state.review.history?.messages ?? []);
-  const way =
-    step.changes.status === 'changed' ? '[ and ] history shows what changed · [f] all files.' : '[f] shows all files.';
-  if (move.kind === 'moved') {
-    return {
-      text: `No changes since ${commitName(move.to)}. HEAD moved there ${label}, so Live changes compare against it.\n${way}`,
-      caution: true,
-    };
-  }
-  const how = move.count === 1 ? 'committed' : `the newest of ${move.count} commits made`;
-  return { text: `No changes since ${commitName(move.to)}, ${how} ${label}.\n${way}`, caution: false };
-}
-
 /**
  * " · file 2 of 7" after the Diff's file name while Files isn't on screen, so J/K
  * and the e list have a place to start from; Files says it itself when shown.
@@ -971,6 +945,12 @@ function questionsPane(
       lines.push({ text: `${bodyIndent}Loading the full Message${ellipsis}`, fg: colors.muted });
     const responseIndent = `${bodyIndent}${' '.repeat(displayCells(responseMark))}`;
     const responseWidth = Math.max(8, contentWidth - displayCells(responseIndent));
+    // Who reported the turn, kept with the Message; the Diff's card says it when it shows this one.
+    const trust = selected && diffShowsSelected ? undefined : messageTrustNote(state, item);
+    const trustLines = (): void =>
+      completeRows(trust ?? '', responseWidth).forEach(row =>
+        lines.push({ text: `${responseIndent}${row}`, fg: colors.muted }),
+      );
     if (response === undefined) {
       const outcome = `${otherPoint ? `other review point ${separator} ` : ''}${messageOutcomeLabel(state, item)}`;
       const outcomeColor = toneColor(colors, stateBadge(state, item).tone);
@@ -980,6 +960,7 @@ function questionsPane(
           fg: outcomeColor,
         }),
       );
+      if (trust !== undefined) trustLines();
       return lines;
     }
     const responseRows = full ? completeRows(response, responseWidth) : previewRows(response, responseWidth, 3);
@@ -997,6 +978,7 @@ function questionsPane(
         lines.push({ text: `${responseIndent}${row}`, fg: change.changed ? colors.warning : colors.muted }),
       );
     }
+    if (trust !== undefined) trustLines();
     return lines;
   };
 
