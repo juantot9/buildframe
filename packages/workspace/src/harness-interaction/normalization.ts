@@ -7,6 +7,7 @@ import type {
   ReviewIdentity,
 } from '../reviewing/index.js';
 import { sha256 } from '../sha256.js';
+import { normalizeDestination } from './destination.js';
 import type { WorkspaceIdentity } from '../baseTypes.js';
 import type {
   AskPiReviewQuestionCommand,
@@ -17,7 +18,6 @@ import type {
   ReviewedCapabilityContract,
   UserPullReviewCapabilityContract,
   HarnessAcknowledgementRequirementIdentity,
-  HarnessAttachmentDestination,
   HarnessAttachmentIdentity,
   HarnessAvailability,
   HarnessInteractionCommand,
@@ -77,25 +77,6 @@ export function normalizeAvailability(value: unknown): HarnessAvailability {
     return { status: 'unknown', reason: 'readiness-unavailable' };
   }
   throw new TypeError('Invalid normalized Harness Availability');
-}
-
-export function normalizeDestination(value: unknown): HarnessAttachmentDestination {
-  if (
-    !isRecord(value) ||
-    !hasOnlyKeys(value, ['harnessLabel', 'sessionLabel', 'repositoryLabel', 'canonicalCheckout']) ||
-    !boundedLabel(value.harnessLabel) ||
-    !boundedLabel(value.sessionLabel) ||
-    !boundedLabel(value.repositoryLabel) ||
-    !boundedLabel(value.canonicalCheckout)
-  ) {
-    throw new TypeError('Invalid normalized Harness destination');
-  }
-  return {
-    harnessLabel: value.harnessLabel,
-    sessionLabel: value.sessionLabel,
-    repositoryLabel: value.repositoryLabel,
-    canonicalCheckout: value.canonicalCheckout,
-  };
 }
 
 /**

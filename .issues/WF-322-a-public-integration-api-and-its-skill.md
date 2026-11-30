@@ -87,6 +87,13 @@ Ships in 0.2.0 as experimental; not in 0.1.0 (gate 2026-12-02).
   because the Workspace accepts one bound for every connector; raising it
   is a Workspace change. Not yet: `basic`, the stored unverified label, the
   cut answer kept in History.
+- Slice 2: "unverified" is recorded. An optional `trust` on the Attachment's
+  destination, the capability snapshot and the Handoff; records without it
+  read as reviewed, so nothing migrates. Shown muted beside the agent in the
+  header, on the Message preview, under each such Message in History, and in
+  doctor (`proto-harness (unverified)`, `facts.unverified`). An answer that is
+  cut (`answerTruncated`) or over 16 KiB is kept, cut on a character boundary
+  with a note, instead of dropped.
 
 ## Branch
 

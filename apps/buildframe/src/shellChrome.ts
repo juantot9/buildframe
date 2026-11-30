@@ -15,6 +15,13 @@ export interface SizedLook extends Look {
 export interface HeaderPart {
   readonly text: string;
   readonly fg: ThemeColor;
+  /** A muted fact after the part, e.g. `unverified` beside an Unverified Integration. */
+  readonly note?: string;
+}
+
+/** The note as it reads after its part. */
+export function headerNote(state: Look, part: HeaderPart): string {
+  return part.note === undefined ? '' : ` ${state.presentation.ascii ? '-' : '·'} ${part.note}`;
 }
 
 /** A dialog's height: what it prefers, never below its minimum unless the body is smaller. */
@@ -39,12 +46,14 @@ export function agentIndicator(state: Look, view: HarnessConnectionView | undefi
     return {
       text: `${ascii ? '*' : '●'} ${first.harnessLabel}${more}`,
       fg: first.availability.status === 'available' ? colors.success : colors.warning,
+      ...(first.trust === undefined ? {} : { note: first.trust }),
     };
   }
   const known = view.harnesses[0];
   return {
     text: `${ascii ? 'o' : '○'} ${known === undefined ? 'No agent' : known.harnessLabel}`,
     fg: colors.muted,
+    ...(known?.trust === undefined ? {} : { note: known.trust }),
   };
 }
 
@@ -67,7 +76,7 @@ function headerLine(
     ...(agent === undefined ? [] : [{ ...agent, bold: true }]),
   ];
   const rightWidth =
-    right.reduce((total, part) => total + displayCells(part.text), 0) +
+    right.reduce((total, part) => total + displayCells(part.text + headerNote(state, part)), 0) +
     Math.max(0, right.length - 1) * displayCells(separator) +
     2;
   const leftWidth = Math.max(1, Math.min(displayCells(left), width - rightWidth));
@@ -87,6 +96,7 @@ function headerLine(
         bold: part.bold,
         flexShrink: 0,
       }),
+      ...(part.note === undefined ? [] : [label(state, headerNote(state, part), { fg: colors.muted, flexShrink: 0 })]),
     ]),
   );
 }

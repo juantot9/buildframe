@@ -42,7 +42,9 @@ function environment(startPath: string, overrides: Partial<DoctorEnvironment> = 
 }
 
 /** A runtime Workspace whose reads answer, except the ones named to fail. */
-function runtimeWorkspace(failing: readonly string[] = [], connected: readonly string[] = []): Workspace {
+type ConnectedAgent = string | { readonly harnessLabel: string; readonly trust: 'unverified' };
+
+function runtimeWorkspace(failing: readonly string[] = [], connected: readonly ConnectedAgent[] = []): Workspace {
   return {
     execute: async () => {
       throw new Error('doctor must not execute commands');
@@ -56,7 +58,10 @@ function runtimeWorkspace(failing: readonly string[] = [], connected: readonly s
       if (request.kind === 'harness.connection') {
         return {
           kind: 'harness.connection',
-          harnesses: connected.map(harnessLabel => ({ harnessLabel, connected: true })),
+          harnesses: connected.map(agent => ({
+            ...(typeof agent === 'string' ? { harnessLabel: agent } : agent),
+            connected: true,
+          })),
         };
       }
       return { kind: request.kind };
@@ -161,6 +166,23 @@ describe('buildframe doctor', () => {
     expect(text).toContain('+ Connected: Pi');
     expect(text).toContain('No problems found.');
     expect(text).not.toMatch(/[✓✗•’]/u);
+  });
+
+  it('says which connected agent is an unverified integration', async () => {
+    const report = await runDoctor(
+      environment(await repository(), {
+        inspectRuntime: async () => ({
+          status: 'running',
+          workspace: runtimeWorkspace([], ['Pi', { harnessLabel: 'proto-harness', trust: 'unverified' }]),
+          close: () => {},
+        }),
+      }),
+    );
+    expect(report.checks.find(check => check.id === 'agent')).toMatchObject({
+      status: 'ok',
+      summary: 'Connected: Pi, proto-harness (unverified)',
+      facts: { connected: ['Pi', 'proto-harness'], unverified: ['proto-harness'] },
+    });
   });
 
   it('parses doctor and --json, and refuses --json without doctor', () => {

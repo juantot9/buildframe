@@ -3,6 +3,7 @@ import type {
   DispatchDirectReviewInvocationDirective,
   DispatchDirectReviewMessageInvocationDirective,
   HarnessInvocationIdentity,
+  HarnessTrust,
   ReviewedCapabilityManifest,
   ReviewedHarnessAdapter,
 } from '@buildframe/workspace/harness-interaction';
@@ -128,6 +129,8 @@ export interface OpenConnectorSessionOptions {
   /** Fresh per `/buildframe`; makes each connection its own Attachment. */
   readonly sessionEpoch: string;
   readonly sessionLabel: string;
+  /** Recorded on the Attachment; set only for an Unverified Integration. */
+  readonly trust?: HarnessTrust;
   readonly naming: ConnectorNaming;
   readonly host: ConnectorHost;
   readonly scheduler?: ConnectorScheduler;

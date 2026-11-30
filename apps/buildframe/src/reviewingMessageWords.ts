@@ -1,3 +1,4 @@
+import type { DefaultReviewMessageInspectionView } from '@buildframe/workspace/harness-interaction';
 import type { ReviewMessageListItem, ReviewProjectedQuestionItem } from '@buildframe/workspace/projection';
 
 import { agentName } from './reviewingAgent.js';
@@ -80,4 +81,39 @@ export function responseSize(item: ReviewProjectedQuestionItem): string | undefi
   if (item.kind !== 'question' || item.response === undefined) return undefined;
   const bytes = item.response.body.totalByteLength;
   return bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KiB`;
+}
+
+/** Where a Message goes: the agent, `unverified` for an Unverified Integration, and its session. */
+export function messageDestinationLabel(
+  destination: Extract<DefaultReviewMessageInspectionView, { readonly status: 'available' }>['destination'],
+): string {
+  const trust = destination.trust === undefined ? '' : ` · ${destination.trust}`;
+  return `${destination.harnessLabel}${trust} · ${destination.sessionLabel}`;
+}
+
+export function messagePreviewAssessment(
+  preview: Extract<DefaultReviewMessageInspectionView, { readonly status: 'available' }>,
+): string {
+  // What the agent may do with the Message is shown on every preview; it is the fact the owner acts on.
+  const agent = preview.destination.harnessLabel;
+  const authorityNote =
+    preview.capability.authority === 'workspace-write' ? `${agent} may edit your files` : `${agent} can only read`;
+  // A fact about the connection, not a warning: it reads in the same tone.
+  const trustNote =
+    preview.destination.trust === 'unverified'
+      ? ' BuildFrame hasn’t reviewed it, so what it reports about each turn is its own claim.'
+      : '';
+  const assessment = preview.commitment;
+  if (assessment.status === 'direct') return `Sends right away. ${authorityNote}.${trustNote}`;
+  return `Asks first: an earlier Message here never reported back. ${authorityNote}.${trustNote}`;
+}
+
+/** Said under a Message sent to an Unverified Integration, so History keeps who reported its turn. */
+export function messageTrustNote(state: ReviewingApplicationState, item: ReviewMessageListItem): string | undefined {
+  const handoff = state.review?.harnessInteraction?.handoffs.find(
+    candidate => candidate.reviewMessageIdentity === item.reviewMessageIdentity,
+  );
+  return handoff?.trust === 'unverified'
+    ? 'Sent to an unverified integration; how its turn went is its own report.'
+    : undefined;
 }

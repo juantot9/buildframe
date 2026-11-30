@@ -186,9 +186,14 @@ async function savedDataChecks(workspace: Workspace): Promise<DoctorCheck[]> {
     }
   }
   let connected: string[];
+  let unverified: string[];
+  let named: string[];
   try {
     const connection = await workspace.read({ kind: 'harness.connection' });
-    connected = connection.harnesses.filter(item => item.connected).map(item => item.harnessLabel);
+    const live = connection.harnesses.filter(item => item.connected);
+    connected = live.map(item => item.harnessLabel);
+    unverified = live.filter(item => item.trust === 'unverified').map(item => item.harnessLabel);
+    named = live.map(item => (item.trust === undefined ? item.harnessLabel : `${item.harnessLabel} (${item.trust})`));
   } catch {
     return [unreadable('agent connections')];
   }
@@ -204,8 +209,8 @@ async function savedDataChecks(workspace: Workspace): Promise<DoctorCheck[]> {
       : {
           id: 'agent',
           status: 'ok',
-          summary: `Connected: ${connected.join(', ')}`,
-          facts: { connected },
+          summary: `Connected: ${named.join(', ')}`,
+          facts: { connected, ...(unverified.length === 0 ? {} : { unverified }) },
         },
   ];
 }

@@ -2,12 +2,19 @@ import type { ReviewBatchIdentity, ReviewIdentity, ReviewMessageIdentity } from 
 import type {
   HarnessAttachmentIdentity,
   HarnessCommandRejectionReason,
+  HarnessConnectionView,
   HarnessHandoffView,
   HarnessInteractionCommand,
   HarnessInteractionCommandRejected,
   HarnessInvocationView,
 } from './contracts.js';
-import type { HarnessHandoffIndexEntry, HarnessInvocationIndexEntry, PreparedInspection } from './internalTypes.js';
+import type {
+  HarnessAttachmentIndexEntry,
+  HarnessHandoffIndexEntry,
+  HarnessInvocationIndexEntry,
+  PreparedInspection,
+} from './internalTypes.js';
+import { trustOf } from './destination.js';
 import { MAX_PROJECTED_EVIDENCE_IDENTITIES } from './limits.js';
 import { cloneFrozen } from './utils.js';
 
@@ -80,5 +87,30 @@ export function projectionHandoff(
     commitmentReceiptIdentity: entry.commitmentReceiptIdentity,
     capabilitySnapshotIdentity: entry.capabilitySnapshotIdentity,
     disclosure: entry.disclosure,
+    ...trustOf(entry),
   });
+}
+
+/** Every known agent with its trust; connected ones first, then by label. */
+export function projectionConnections(
+  stateVersion: number,
+  attachments: readonly HarnessAttachmentIndexEntry[],
+  connected: ReadonlySet<HarnessAttachmentIdentity>,
+): HarnessConnectionView {
+  const harnesses = attachments
+    .map(attachment => ({
+      attachmentIdentity: attachment.attachmentIdentity,
+      harnessLabel: attachment.destination.harnessLabel,
+      sessionLabel: attachment.destination.sessionLabel,
+      ...trustOf(attachment.destination),
+      connected: connected.has(attachment.attachmentIdentity),
+      availability: attachment.availability,
+    }))
+    .sort(
+      (left, right) =>
+        Number(right.connected) - Number(left.connected) ||
+        left.harnessLabel.localeCompare(right.harnessLabel) ||
+        left.sessionLabel.localeCompare(right.sessionLabel),
+    );
+  return cloneFrozen({ kind: 'harness.connection', stateVersion, harnesses });
 }

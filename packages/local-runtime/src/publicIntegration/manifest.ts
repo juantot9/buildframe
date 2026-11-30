@@ -2,7 +2,7 @@ import type { ReviewedCapabilityManifest } from '@buildframe/workspace/harness-i
 
 import type { PublicIntegrationManifest } from './wire.js';
 
-/** The longest answer kept, the Workspace's one bound for every connector; a longer one settles without a Response. */
+/** The longest answer kept, the Workspace's one bound for every connector; a longer one is cut to fit. */
 export const PUBLIC_ANSWER_MAXIMUM_BYTES: number = 16 * 1024;
 
 /**
@@ -11,6 +11,29 @@ export const PUBLIC_ANSWER_MAXIMUM_BYTES: number = 16 * 1024;
  * a reviewed connector's; past it the outcome is unknown, never refused.
  */
 export const PUBLIC_NO_START_TIMEOUT_MS: number = 120_000;
+
+/** Ends an answer History keeps only the start of. */
+export const CUT_ANSWER_NOTE: string = '\n\n[BuildFrame kept only the start of this answer.]';
+
+/**
+ * The answer as History keeps it: whole when it fits and the integration sent
+ * all of it; otherwise its start, on a character boundary, and a note that it
+ * was cut. A cut answer is still the turn's answer, never dropped.
+ */
+export function keptAnswer(answer: unknown, truncated: boolean, maximumBytes: number): string | undefined {
+  if (typeof answer !== 'string') return undefined;
+  if (!truncated && Buffer.byteLength(answer, 'utf8') <= maximumBytes) return answer;
+  const room = maximumBytes - Buffer.byteLength(CUT_ANSWER_NOTE, 'utf8');
+  let used = 0;
+  let end = 0;
+  for (const character of answer) {
+    const size = Buffer.byteLength(character, 'utf8');
+    if (used + size > room) break;
+    used += size;
+    end += character.length;
+  }
+  return `${answer.slice(0, end).trimEnd()}${CUT_ANSWER_NOTE}`;
+}
 
 /** Every Unverified Integration's implementation identity starts with this. */
 export const UNVERIFIED_IMPLEMENTATION_PREFIX: string = 'unverified:';

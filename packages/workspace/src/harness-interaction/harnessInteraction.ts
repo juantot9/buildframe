@@ -194,7 +194,14 @@ import {
   reviewMessageRepositoryState,
 } from './reviewMessage.js';
 import { boundedText, cloneFrozen, decode, encode, exactUtf8, nthLine, sameValue, stableIdentity } from './utils.js';
-import { projectionHandoff, projectionInvocation, rejected, unavailableInspection } from './views.js';
+import { trustOf } from './destination.js';
+import {
+  projectionConnections,
+  projectionHandoff,
+  projectionInvocation,
+  rejected,
+  unavailableInspection,
+} from './views.js';
 
 export interface HarnessInteractionOwnerOptions {
   readonly workspaceIdentity: WorkspaceIdentity;
@@ -1362,21 +1369,7 @@ export class HarnessInteractionOwner {
   async #connectionView(): Promise<HarnessConnectionView> {
     const index = await this.#loadIndex();
     const connected = new Set(this.#directCapableAttachments(index).map(attachment => attachment.attachmentIdentity));
-    const harnesses = index.payload.attachments
-      .map(attachment => ({
-        attachmentIdentity: attachment.attachmentIdentity,
-        harnessLabel: attachment.destination.harnessLabel,
-        sessionLabel: attachment.destination.sessionLabel,
-        connected: connected.has(attachment.attachmentIdentity),
-        availability: attachment.availability,
-      }))
-      .sort(
-        (left, right) =>
-          Number(right.connected) - Number(left.connected) ||
-          left.harnessLabel.localeCompare(right.harnessLabel) ||
-          left.sessionLabel.localeCompare(right.sessionLabel),
-      );
-    return cloneFrozen({ kind: 'harness.connection', stateVersion: index.stateVersion, harnesses });
+    return projectionConnections(index.stateVersion, index.payload.attachments, connected);
   }
 
   #directCapableAttachments(index: LoadedHarnessIndex): readonly HarnessAttachmentIndexEntry[] {
@@ -2450,6 +2443,7 @@ export class HarnessInteractionOwner {
       manifestSha256: prepared.manifestSha256,
       capability: prepared.capability,
       availabilityAtCommit: 'available',
+      ...trustOf(prepared.attachment.destination),
     });
     const disclosureSummary: ReviewHandoffDisclosureSummary = {
       fileCount: 0,
@@ -2467,6 +2461,7 @@ export class HarnessInteractionOwner {
       capabilitySnapshotIdentity,
       invocationIdentity,
       disclosure: disclosureSummary,
+      ...trustOf(prepared.attachment.destination),
     };
     const invocationEntry: HarnessInvocationIndexEntry = {
       invocationIdentity,
@@ -2800,6 +2795,7 @@ export class HarnessInteractionOwner {
       manifestSha256: prepared.manifestSha256,
       capability: prepared.capability,
       availabilityAtCommit: 'available',
+      ...trustOf(prepared.attachment.destination),
     });
     const disclosureSummary: ReviewHandoffDisclosureSummary = {
       fileCount: disclosure.manifest.totalFiles,
@@ -2816,6 +2812,7 @@ export class HarnessInteractionOwner {
       capabilitySnapshotIdentity,
       invocationIdentity,
       disclosure: disclosureSummary,
+      ...trustOf(prepared.attachment.destination),
     };
     const invocationEntry: HarnessInvocationIndexEntry = {
       invocationIdentity,
@@ -3019,6 +3016,7 @@ export class HarnessInteractionOwner {
       manifestSha256: prepared.manifestSha256,
       capability: prepared.capability,
       availabilityAtCommit: 'available',
+      ...trustOf(prepared.attachment.destination),
     });
     const disclosureSummary: ReviewHandoffDisclosureSummary = {
       fileCount: prepared.basis.disclosure.manifest.totalFiles,
@@ -3035,6 +3033,7 @@ export class HarnessInteractionOwner {
       capabilitySnapshotIdentity,
       invocationIdentity,
       disclosure: disclosureSummary,
+      ...trustOf(prepared.attachment.destination),
     };
     const invocationEntry: HarnessInvocationIndexEntry = {
       invocationIdentity,

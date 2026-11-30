@@ -43,6 +43,7 @@ export type {
   HarnessInteractionViewRequest,
   HarnessConnectionEntry,
   HarnessConnectionView,
+  HarnessTrust,
   HarnessConnectionViewRequest,
   HarnessConnectionViewScope,
   HarnessInteractionViewScope,

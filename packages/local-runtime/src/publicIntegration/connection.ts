@@ -12,7 +12,7 @@ import { connectorSessionLabel } from '../connector/indicator.js';
 import { createConnectorSession } from '../connector/session.js';
 import type { ConnectorHostFact, ConnectorSession, ConnectorTurn } from '../connector/contracts.js';
 import type { FramedSocket } from '../framing.js';
-import { PUBLIC_ANSWER_MAXIMUM_BYTES, unverifiedCapabilityManifest } from './manifest.js';
+import { keptAnswer, PUBLIC_ANSWER_MAXIMUM_BYTES, unverifiedCapabilityManifest } from './manifest.js';
 import {
   classifyPublicFrame,
   isStopReason,
@@ -170,6 +170,7 @@ export class PublicIntegrationConnection {
         sessionIdentity,
         sessionEpoch: randomUUID(),
         sessionLabel: connectorSessionLabel(params.session?.name, sessionIdentity.slice(-8)),
+        trust: 'unverified',
         naming: {
           attachmentSeed: 'unverified-attachment-v1',
           attachmentEvidence: 'unverified-attachment',
@@ -239,12 +240,7 @@ export class PublicIntegrationConnection {
     if (method === 'turn/started') {
       this.#observe({ type: 'turn-started', own });
     } else if (method === 'turn/ended' && isStopReason(values.stopReason)) {
-      const answer =
-        typeof values.answer === 'string' &&
-        values.answerTruncated !== true &&
-        Buffer.byteLength(values.answer, 'utf8') <= PUBLIC_ANSWER_MAXIMUM_BYTES
-          ? values.answer
-          : undefined;
+      const answer = keptAnswer(values.answer, values.answerTruncated === true, PUBLIC_ANSWER_MAXIMUM_BYTES);
       this.#observe({
         type: 'turn-ended',
         outcome: outcomeOfStopReason(values.stopReason),

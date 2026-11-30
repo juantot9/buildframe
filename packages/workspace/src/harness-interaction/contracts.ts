@@ -13,6 +13,9 @@ import type {
 } from '../reviewing/index.js';
 import type { CurrentChangedFile } from '../workspaceEvidence/index.js';
 import type { WorkspaceIdentity } from '../baseTypes.js';
+import type { HarnessConnectionView, HarnessTrust } from './connectionContracts.js';
+
+export type { HarnessConnectionEntry, HarnessConnectionView, HarnessTrust } from './connectionContracts.js';
 
 declare const harnessAttachmentIdentityBrand: unique symbol;
 declare const harnessCompatibilityIdentityBrand: unique symbol;
@@ -170,6 +173,7 @@ export interface HarnessAttachmentDestination {
   readonly sessionLabel: string;
   readonly repositoryLabel: string;
   readonly canonicalCheckout: string;
+  readonly trust?: HarnessTrust;
 }
 
 export interface ReviewedHarnessAttachment {
@@ -224,6 +228,7 @@ export interface FrozenDirectReviewCapabilitySnapshot {
   readonly manifestSha256: string;
   readonly capability: DirectReviewCapabilityContract;
   readonly availabilityAtCommit: 'available';
+  readonly trust?: HarnessTrust;
 }
 
 export type UserPullPreparationStatus = 'prepared' | 'claimed' | 'withdrawn' | 'expired';
@@ -881,6 +886,7 @@ export interface HarnessHandoffView {
   readonly commitmentReceiptIdentity: HarnessCommitmentReceiptIdentity;
   readonly capabilitySnapshotIdentity: HarnessCapabilitySnapshotIdentity;
   readonly disclosure: ReviewHandoffDisclosureSummary;
+  readonly trust?: HarnessTrust;
 }
 
 export interface HarnessInvocationView {
@@ -917,25 +923,6 @@ export interface HarnessCommandResultView {
   readonly commandIdentity: string;
   readonly committedStateVersion?: number;
   readonly result?: HarnessInteractionCommandAccepted;
-}
-
-export interface HarnessConnectionEntry {
-  readonly attachmentIdentity: HarnessAttachmentIdentity;
-  readonly harnessLabel: string;
-  readonly sessionLabel: string;
-  /**
-   * True when the agent's bridge is live in this runtime and can take a
-   * direct Message; false for an agent seen before that is gone now.
-   */
-  readonly connected: boolean;
-  readonly availability: HarnessAvailability;
-}
-
-export interface HarnessConnectionView {
-  readonly kind: 'harness.connection';
-  readonly stateVersion: number;
-  /** Connected agents first, then by label. */
-  readonly harnesses: readonly HarnessConnectionEntry[];
 }
 
 export type HarnessInteractionView =

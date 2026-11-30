@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { RuntimeCodeIdentity, RuntimeGeneration } from '../../src/contracts.js';
 import { publicIntegrationEndpoint } from '../../src/publicIntegration/endpoint.js';
+import { CUT_ANSWER_NOTE, keptAnswer } from '../../src/publicIntegration/manifest.js';
 import { startLocalRuntimeServer, type LocalRuntimeServer } from '../../src/server.js';
 import { messageDirective, RecordingSink, WORKSPACE_IDENTITY } from './connectorFixtures.js';
 
@@ -165,6 +166,7 @@ describe('the public integration wire', () => {
       harnessLabel: 'proto-harness',
       sessionLabel: 'Fix the parser',
       canonicalCheckout: CHECKOUT,
+      trust: 'unverified',
     });
 
     const directive = messageDirective(host.adapter!.attachment.attachmentIdentity);
@@ -251,5 +253,19 @@ describe('the public integration wire', () => {
       error: { code: -32001, data: { reason: 'workspace-mismatch' } },
     });
     await waitFor(() => integration.closed, 'the close');
+  });
+});
+
+describe('the answer History keeps', () => {
+  it('keeps a whole answer that fits, and the start of one that was cut, never splitting a character', () => {
+    expect(keptAnswer('Done.', false, 64)).toBe('Done.');
+    expect(keptAnswer(7, false, 64)).toBeUndefined();
+    // The integration cut it: kept as sent, with the note.
+    expect(keptAnswer('The first part', true, 1024)).toBe(`The first part${CUT_ANSWER_NOTE}`);
+    // Too long to keep: cut on a character boundary to fit with the note.
+    const room = Buffer.byteLength(CUT_ANSWER_NOTE, 'utf8') + 7;
+    const kept = keptAnswer(`ab${'€'.repeat(30)}`, false, room)!;
+    expect(kept).toBe(`ab€${CUT_ANSWER_NOTE}`);
+    expect(Buffer.byteLength(kept, 'utf8')).toBeLessThanOrEqual(room);
   });
 });

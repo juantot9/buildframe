@@ -98,6 +98,7 @@ class OpenConnectorSession implements ConnectorSession {
         sessionLabel: options.sessionLabel,
         repositoryLabel: options.canonicalCheckout.split('/').filter(Boolean).at(-1) ?? 'workspace',
         canonicalCheckout: options.canonicalCheckout,
+        ...(options.trust === undefined ? {} : { trust: options.trust }),
       },
       availability,
     });

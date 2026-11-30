@@ -7,7 +7,6 @@ import {
   type Renderable,
 } from '@opentui/core';
 import { decodeBytesBase64 } from '@buildframe/workspace/bytes-base64';
-import type { DefaultReviewMessageInspectionView } from '@buildframe/workspace/harness-interaction';
 import type {
   ReviewBasisItem,
   ReviewHistoryStep,
@@ -94,9 +93,17 @@ import { ShellComposer } from './shellComposer.js';
 import { ShellRenderLoop } from './shellRenderLoop.js';
 import { ShellPointer } from './shellPointer.js';
 import { ShellSelection } from './shellSelection.js';
-import { agentIndicator, centeredStart, dialogHeight, dialogTop, shellHeader } from './shellChrome.js';
+import { agentIndicator, centeredStart, dialogHeight, dialogTop, headerNote, shellHeader } from './shellChrome.js';
 import { composeFrame, type FrameScreen, type ShellLayers } from './shellCompose.js';
-import { messageOutcomeLabel, questionStateLabel, responseSize, stateBadge } from './reviewingMessageWords.js';
+import {
+  messageDestinationLabel,
+  messageOutcomeLabel,
+  messagePreviewAssessment,
+  messageTrustNote,
+  questionStateLabel,
+  responseSize,
+  stateBadge,
+} from './reviewingMessageWords.js';
 import { homeLauncherCard, homePane, homeRow, homeSentence, type HomeCard } from './shellHome.js';
 import { shortDisplayPath, treeName } from './reviewingPathText.js';
 import { clippedCode } from './reviewingWrappedCode.js';
@@ -1790,6 +1797,7 @@ function messageThreadRows(
   const responseWidth = Math.max(8, contentWidth - displayCells(responseMark));
   const badge = stateBadge(state, selected);
   const change = codeChangeNote(state, selected);
+  const trustNote = messageTrustNote(state, selected);
   // In a stack the index row already shows a body that fits on it whole; say it once.
   const indexShowsBody =
     thread.items.length > 1 &&
@@ -1821,6 +1829,7 @@ function messageThreadRows(
     ...(change === undefined
       ? []
       : [{ content: `${responseIndent}${change.text}`, foreground: change.changed ? colors.warning : colors.muted }]),
+    ...(trustNote === undefined ? [] : [{ content: `${responseIndent}${trustNote}`, foreground: colors.muted }]),
   ];
   const title =
     thread.items.length === 1
@@ -2829,13 +2838,14 @@ function reviewRetentionContext(
   const separator = state.presentation.ascii ? '-' : '·';
   // With the header hidden, whether the agent is connected still has a home.
   const agent = state.header.visible ? undefined : agentIndicator(state, state.harnessConnection);
-  const agentCells = agent === undefined ? 0 : displayCells(agent.text) + 2;
+  const agentCells = agent === undefined ? 0 : displayCells(agent.text + headerNote(state, agent)) + 2;
   const agentTail: RenderChild[] =
     agent === undefined
       ? []
       : [
           label(state, '', { flexGrow: 1, flexShrink: 1 }),
           label(state, `  ${agent.text}`, { id: 'reviewing-header-agent', fg: agent.fg, bold: true, flexShrink: 0 }),
+          label(state, headerNote(state, agent), { fg: colors.muted, flexShrink: 0 }),
         ];
   const row = (text: string, fg: ThemeColor): RenderChild[] => [
     Box(
@@ -3900,18 +3910,6 @@ function jumpListCount(state: ReviewingApplicationState): number {
   return reviewingFiles(state.review, state.fileScope).length;
 }
 
-function messagePreviewAssessment(
-  preview: Extract<DefaultReviewMessageInspectionView, { readonly status: 'available' }>,
-): string {
-  // What the agent may do with the Message is shown on every preview; it is the fact the owner acts on.
-  const agent = preview.destination.harnessLabel;
-  const authorityNote =
-    preview.capability.authority === 'workspace-write' ? `${agent} may edit your files` : `${agent} can only read`;
-  const assessment = preview.commitment;
-  if (assessment.status === 'direct') return `Sends right away. ${authorityNote}.`;
-  return `Asks first: an earlier Message here never reported back. ${authorityNote}.`;
-}
-
 function messageCommitGateOverlay(state: ReviewingApplicationState, bodyHeight: number): RenderChild[] {
   const gate = state.messageCommitGate;
   if (gate === undefined) return [];
@@ -4062,7 +4060,7 @@ function messagePreviewOverlay(state: ReviewingApplicationState, bodyHeight: num
     1,
     wrapDisplayCellRows(material, Math.max(8, width - 8), Math.max(1, height - 11)).length,
   );
-  const destination = `${preview.destination.harnessLabel} · ${preview.destination.sessionLabel}`;
+  const destination = messageDestinationLabel(preview.destination);
   return [
     borderedBox(
       state,

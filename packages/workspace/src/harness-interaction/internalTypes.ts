@@ -26,6 +26,7 @@ import type {
   HarnessAttachmentIdentity,
   HarnessAvailability,
   HarnessCapabilitySnapshotIdentity,
+  HarnessTrust,
   HarnessCommitmentReceiptIdentity,
   HarnessEvidenceAcknowledgement,
   HarnessHandoffIdentity,
@@ -63,6 +64,7 @@ export interface HarnessHandoffIndexEntry {
   readonly capabilitySnapshotIdentity: HarnessCapabilitySnapshotIdentity;
   readonly invocationIdentity?: HarnessInvocationIdentity;
   readonly disclosure: ReviewHandoffDisclosureSummary;
+  readonly trust?: HarnessTrust;
 }
 
 export interface HarnessInvocationIndexEntry {
