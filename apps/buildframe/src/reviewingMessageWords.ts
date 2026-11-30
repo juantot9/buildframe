@@ -2,6 +2,7 @@ import type { DefaultReviewMessageInspectionView } from '@buildframe/workspace/h
 import type { ReviewMessageListItem, ReviewProjectedQuestionItem } from '@buildframe/workspace/projection';
 
 import { agentName } from './reviewingAgent.js';
+import { headMoveNote } from './reviewingHeadMoves.js';
 import { messageState, type ReviewingApplicationState } from './reviewingModel.js';
 import { messageBadge, type StatusBadge } from './reviewingStatus.js';
 
@@ -116,4 +117,25 @@ export function messageTrustNote(state: ReviewingApplicationState, item: ReviewM
   return handoff?.trust === 'unverified'
     ? 'Sent to an unverified integration; how its turn went is its own report.'
     : undefined;
+}
+
+/** What changed in the code while a Message was answered, if BuildFrame watched. */
+export function codeChangeNote(
+  state: ReviewingApplicationState,
+  item: ReviewMessageListItem,
+): { readonly text: string; readonly glyph: string; readonly changed: boolean } | undefined {
+  if (item.changeObservation === undefined) return undefined;
+  const glyph = state.presentation.ascii ? '*' : '✎';
+  const step = state.review?.history?.steps.find(
+    candidate => candidate.to.kind === 'answered' && candidate.to.reviewMessageIdentity === item.reviewMessageIdentity,
+  );
+  const separator = state.presentation.ascii ? '-' : '·';
+  const moved = step?.headMove === undefined ? '' : ` ${separator} ${headMoveNote(step.headMove)}`;
+  // Moving HEAD alone forks the observation; when the code is the same, say that first.
+  if (step?.headMove !== undefined && step.changes.status === 'unchanged') {
+    return { text: `No code changes${moved}`, glyph, changed: false };
+  }
+  return item.changeObservation.outcome === 'forked'
+    ? { text: `${glyph} Code changed while answering${moved}`, glyph, changed: true }
+    : { text: 'No code changes', glyph, changed: false };
 }

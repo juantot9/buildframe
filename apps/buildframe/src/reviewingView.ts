@@ -96,6 +96,7 @@ import { ShellSelection } from './shellSelection.js';
 import { agentIndicator, centeredStart, dialogHeight, dialogTop, headerNote, shellHeader } from './shellChrome.js';
 import { composeFrame, type FrameScreen, type ShellLayers } from './shellCompose.js';
 import {
+  codeChangeNote,
   messageDestinationLabel,
   messageOutcomeLabel,
   messagePreviewAssessment,
@@ -110,7 +111,7 @@ import { clippedCode } from './reviewingWrappedCode.js';
 import { selectionSpan, sidePairs, type SidePair } from './reviewingDiffRows.js';
 import { balancedSibling, paneTitle, shownFocus } from './reviewingPaneTitle.js';
 import { reviewingOwnSettings } from './reviewingSettings.js';
-import { commitName, headMoveNote, shortHash } from './reviewingHeadMoves.js';
+import { commitName, shortHash } from './reviewingHeadMoves.js';
 import { homeChoices } from './reviewingHomeRows.js';
 import { unchangedContentDelta } from './reviewingUnchangedKeys.js';
 
@@ -376,26 +377,6 @@ function responseMoment(state: ReviewingApplicationState, responseIdentity: stri
  * Whether code changed while the Message was answered; undefined until known.
  * Anyone's edits in that time count, not only the agent's.
  */
-function codeChangeNote(
-  state: ReviewingApplicationState,
-  item: ReviewMessageListItem,
-): { readonly text: string; readonly glyph: string; readonly changed: boolean } | undefined {
-  if (item.changeObservation === undefined) return undefined;
-  const glyph = state.presentation.ascii ? '*' : '✎';
-  const step = state.review?.history?.steps.find(
-    candidate => candidate.to.kind === 'answered' && candidate.to.reviewMessageIdentity === item.reviewMessageIdentity,
-  );
-  const separator = state.presentation.ascii ? '-' : '·';
-  const moved = step?.headMove === undefined ? '' : ` ${separator} ${headMoveNote(step.headMove)}`;
-  // Moving HEAD alone forks the observation; when the code is the same, say that first.
-  if (step?.headMove !== undefined && step.changes.status === 'unchanged') {
-    return { text: `No code changes${moved}`, glyph, changed: false };
-  }
-  return item.changeObservation.outcome === 'forked'
-    ? { text: `${glyph} Code changed while answering${moved}`, glyph, changed: true }
-    : { text: 'No code changes', glyph, changed: false };
-}
-
 /**
  * What an empty comparison says. After HEAD moved during the Review, Live
  * changes compare against the new commit, so the sentence names it, and the
@@ -1829,7 +1810,12 @@ function messageThreadRows(
     ...(change === undefined
       ? []
       : [{ content: `${responseIndent}${change.text}`, foreground: change.changed ? colors.warning : colors.muted }]),
-    ...(trustNote === undefined ? [] : [{ content: `${responseIndent}${trustNote}`, foreground: colors.muted }]),
+    ...(trustNote === undefined
+      ? []
+      : wrappedRows(trustNote, responseWidth).map(row => ({
+          content: `${responseIndent}${row}`,
+          foreground: colors.muted,
+        }))),
   ];
   const title =
     thread.items.length === 1
