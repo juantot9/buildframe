@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { resolveGitExecutable } from '../../../../packages/workspace/src/gitProcess.js';
 import { createReviewingApplicationForTest } from '../../src/reviewingScreen.js';
+import { createFileUserConfiguration } from '../../src/userConfiguration.js';
 
 /**
  * `/` has four scopes. From the Diff it looks in the open file; Enter selects
@@ -60,10 +61,14 @@ describe('searching this file, the changes, files and code', () => {
     if (opened.status !== 'ready') throw new Error('Workspace owner was rejected');
     cleanups.push(async () => await opened.owner.dispose());
 
+    // On the terminal's own background, so the search dialog must paint its own.
+    const configurationPath = path.join(root, 'config.json');
+    await writeFile(configurationPath, JSON.stringify({ version: 1, reviewing: { background: 'terminal' } }));
     const terminal: TestRendererSetup = await createTestRenderer({ width: 140, height: 34, kittyKeyboard: true });
     const application = createReviewingApplicationForTest({
       workspace: opened.owner.workspace,
       renderer: terminal.renderer,
+      userConfiguration: createFileUserConfiguration(configurationPath),
     });
     cleanups.push(async () => await application.stop());
     const frame = (): string => {
@@ -90,6 +95,10 @@ describe('searching this file, the changes, files and code', () => {
     // From the Diff, / looks in the open file. Unchanged rows show both line numbers.
     type('/');
     await shows('● This file');
+    const dialog = terminal.renderer.root.findDescendantById('reviewing-search') as unknown as {
+      readonly backgroundColor: { readonly a: number };
+    };
+    expect(dialog.backgroundColor.a).toBe(1);
     type('alpha');
     await shows('3 matches · code now');
     expect(frame()).toContain('5  line 5 alpha');

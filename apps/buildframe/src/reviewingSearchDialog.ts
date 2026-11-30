@@ -5,7 +5,7 @@ import type { ReviewingApplicationState } from './reviewingModel.js';
 import { decodeDiffRow } from './reviewingContent.js';
 import { Box, type RenderChild } from './renderTree.js';
 import { centeredStart, dialogHeight, dialogTop } from './shellChrome.js';
-import { borderedBox, label, spans, theme } from './shellLook.js';
+import { borderedBox, controlPlaneTheme, label, spans, theme } from './shellLook.js';
 import {
   codeMatchKey,
   codeMatches,
@@ -28,7 +28,8 @@ export function searchResultLabel(state: ReviewingApplicationState, item: Review
 }
 
 export function searchBody(state: ReviewingApplicationState, bodyHeight: number): RenderChild {
-  const colors = theme(state);
+  // Opaque even over the terminal's own background, like every floating dialog.
+  const colors = state.presentation.noColor ? theme(state) : controlPlaneTheme(state);
   const search = state.search;
   if (search === undefined) return Box({});
   const cursor = state.presentation.ascii ? '|' : '▏';
