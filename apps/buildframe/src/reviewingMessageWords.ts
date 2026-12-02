@@ -59,6 +59,8 @@ export function messageOutcomeLabel(state: ReviewingApplicationState, item: Revi
       return `${badge.glyph} The turn ended without a reply. Press r to send it again.`;
     case 'not-loaded':
       return `${badge.glyph} BuildFrame hasn’t loaded what happened to this Message.`;
+    case 'not-tracked':
+      return `${badge.glyph} ${agent} took it. It doesn’t report its turns, so check its window for what happened.`;
   }
 }
 
@@ -101,9 +103,11 @@ export function messagePreviewAssessment(
     preview.capability.authority === 'workspace-write' ? `${agent} may edit your files` : `${agent} can only read`;
   // A fact about the connection, not a warning: it reads in the same tone.
   const trustNote =
-    preview.destination.trust === 'unverified'
-      ? ' BuildFrame hasn’t reviewed it, so what it reports about each turn is its own claim.'
-      : '';
+    preview.capability.evidenceProfile.start === 'unavailable'
+      ? ' It reports no turns, so History will show this Message as not tracked.'
+      : preview.destination.trust === 'unverified'
+        ? ' BuildFrame hasn’t reviewed it, so what it reports about each turn is its own claim.'
+        : '';
   const assessment = preview.commitment;
   if (assessment.status === 'direct') return `Sends right away. ${authorityNote}.${trustNote}`;
   return `Asks first: an earlier Message here never reported back. ${authorityNote}.${trustNote}`;

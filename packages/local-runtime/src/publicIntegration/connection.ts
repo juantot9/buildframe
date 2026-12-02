@@ -47,6 +47,8 @@ export class PublicIntegrationConnection {
   #state: 'new' | 'initializing' | 'established' | 'closed' = 'new';
   #session: ConnectorSession | undefined;
   #canInterrupt = false;
+  /** A basic integration reports no turns; any turn event it sends is ignored. */
+  #basic = false;
   /** Notifications apply one at a time, in arrival order. */
   #facts: Promise<void> = Promise.resolve();
 
@@ -90,7 +92,7 @@ export class PublicIntegrationConnection {
         );
         return;
       case 'notification':
-        if (this.#session !== undefined) this.#notify(this.#session, incoming.method, incoming.params);
+        if (this.#session !== undefined && !this.#basic) this.#notify(this.#session, incoming.method, incoming.params);
         return;
     }
   }
@@ -115,10 +117,10 @@ export class PublicIntegrationConnection {
       this.#error(id, PUBLIC_ERROR.invalidParams, 'Invalid buildframe/initialize params');
       return;
     }
-    if (params.protocolVersion !== PUBLIC_INTEGRATION_PROTOCOL_VERSION || params.manifest.level !== 'full') {
-      this.#error(id, PUBLIC_ERROR.unsupported, 'Only protocol version 1 at the full level is supported', {
+    if (params.protocolVersion !== PUBLIC_INTEGRATION_PROTOCOL_VERSION) {
+      this.#error(id, PUBLIC_ERROR.unsupported, 'Only protocol version 1 is supported', {
         protocolVersions: [PUBLIC_INTEGRATION_PROTOCOL_VERSION],
-        levels: ['full'],
+        levels: ['basic', 'full'],
       });
       return;
     }
@@ -147,7 +149,8 @@ export class PublicIntegrationConnection {
         return;
       }
       this.#session = session;
-      this.#canInterrupt = params.manifest.canInterrupt;
+      this.#canInterrupt = params.manifest.level === 'full' && params.manifest.canInterrupt;
+      this.#basic = params.manifest.level === 'basic';
       this.#state = 'established';
       this.#peer.send({
         jsonrpc: '2.0',

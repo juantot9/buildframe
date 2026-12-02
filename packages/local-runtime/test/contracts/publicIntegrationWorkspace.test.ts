@@ -77,16 +77,106 @@ async function start(): Promise<{ readonly owner: WorkspaceRuntimeOwner }> {
   return { owner };
 }
 
-const initialize = (workspace: string, canInterrupt = true) => ({
+const initialize = (workspace: string, canInterrupt = true, level: 'basic' | 'full' = 'full') => ({
   jsonrpc: '2.0',
   id: 1,
   method: 'buildframe/initialize',
   params: {
     protocolVersion: 1,
     workspace,
-    manifest: { name: 'proto-harness', version: '0.0.1', level: 'full', canInterrupt },
+    manifest: { name: 'proto-harness', version: '0.0.1', level, canInterrupt },
   },
 });
+
+type Workspace = WorkspaceRuntimeOwner['workspace'];
+type Interaction = Extract<Awaited<ReturnType<Workspace['read']>>, { kind: 'harness.review-interaction' }>;
+
+/**
+ * Attaches a minimal integration at `level` that accepts every Message (and,
+ * at the full level, answers it at once), then sends each body in turn and
+ * waits until every Message has settled. Returns each preview and the result.
+ */
+async function sendThrough(
+  level: 'basic' | 'full',
+  bodies: readonly string[],
+): Promise<{ readonly previews: readonly unknown[]; readonly interaction: Interaction }> {
+  const fixture = await start();
+  const workspace = fixture.owner.workspace;
+  const endpoint = publicIntegrationEndpoint(fixture.owner.workspaceIdentity);
+  const socket = connect(endpoint.socket);
+  await new Promise<void>((resolve, reject) => socket.once('connect', resolve).once('error', reject));
+  const send = (message: object) => socket.write(`${JSON.stringify(message)}\n`);
+  let buffer = '';
+  const ready = new Promise<void>(resolve => {
+    socket.setEncoding('utf8');
+    socket.on('data', (chunk: string) => {
+      buffer += chunk;
+      for (let newline = buffer.indexOf('\n'); newline >= 0; newline = buffer.indexOf('\n')) {
+        const message = JSON.parse(buffer.slice(0, newline)) as { id?: number; method?: string; params?: unknown };
+        buffer = buffer.slice(newline + 1);
+        if (message.id === 1) resolve();
+        if (message.method !== 'message/deliver') continue;
+        const { messageId } = message.params as { messageId: string };
+        send({ jsonrpc: '2.0', id: message.id, result: { accepted: true } });
+        if (level === 'basic') continue;
+        send({ method: 'turn/started', params: { messageId } });
+        send({ method: 'turn/ended', params: { messageId, stopReason: 'end_turn', answer: 'Done.' } });
+      }
+    });
+  });
+  try {
+    send(initialize(endpoint.workspace, true, level));
+    await ready;
+    const home = await workspace.read({ kind: 'workspace.home', offset: 0, limit: 64 });
+    const started = await workspace.execute({
+      kind: 'review.current-changes.start',
+      commandIdentity: 'public-review-start',
+      expectedStateVersion: home.stateVersion,
+    });
+    if (started.kind !== 'review.current-changes.started' || started.status !== 'accepted')
+      throw new Error('no Review');
+    const reviewIdentity = started.reviewIdentity;
+    const bases = await workspace.read({ kind: 'review.bases', reviewIdentity, offset: 0, limit: 8 });
+    const live = bases.status === 'available' ? bases.bases.items.find(item => item.kind === 'live') : undefined;
+    if (live === undefined) throw new Error('no live Basis');
+    const interaction = async () =>
+      await workspace.read({ kind: 'harness.review-interaction', reviewIdentity, offset: 0, limit: 8 });
+    const previews: unknown[] = [];
+    for (const [index, body] of bodies.entries()) {
+      const message = {
+        reviewIdentity,
+        originReviewBasisIdentity: live.reviewBasisIdentity,
+        location: { pathBytesBase64: Buffer.from('review.txt').toString('base64'), line: 1 },
+        body,
+      } as const;
+      const inspection = await workspace.read({ kind: 'harness.review-message.inspect-default', ...message });
+      if (inspection.status !== 'available') throw new Error(`no preview: ${inspection.reason}`);
+      previews.push(inspection);
+      const committed = await workspace.execute({
+        kind: 'review.message.commit',
+        commandIdentity: `public-message-commit-${index}`,
+        expectedStateVersion: inspection.stateVersion,
+        ...message,
+        attachmentIdentity: inspection.destination.attachmentIdentity,
+        inspectionIdentity: inspection.inspectionIdentity,
+        acceptedAcknowledgementRequirementIdentities: [],
+      });
+      expect(committed).toMatchObject({ status: 'accepted' });
+      const settled = () =>
+        interaction().then(
+          view =>
+            view.invocations.length === index + 1 &&
+            view.invocations.every(item => item.status !== 'awaiting-start' && item.status !== 'active'),
+        );
+      for (let attempt = 0; attempt < 200 && !(await settled()); attempt += 1) {
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+    }
+    return { previews, interaction: (await interaction()) as Interaction };
+  } finally {
+    socket.destroy();
+  }
+}
 
 it('attaches a public integration to a real Workspace, which validates its manifest', async () => {
   const fixture = await start();
@@ -103,88 +193,18 @@ it('attaches a public integration to a real Workspace, which validates its manif
 });
 
 it('records the trust on each Message sent to it, so History keeps it', async () => {
-  const fixture = await start();
-  const workspace = fixture.owner.workspace;
-  const endpoint = publicIntegrationEndpoint(fixture.owner.workspaceIdentity);
-  // A minimal integration: accepts each Message and answers it at once.
-  const socket = connect(endpoint.socket);
-  await new Promise<void>((resolve, reject) => socket.once('connect', resolve).once('error', reject));
-  let buffer = '';
-  const ready = new Promise<void>(resolve => {
-    socket.setEncoding('utf8');
-    socket.on('data', (chunk: string) => {
-      buffer += chunk;
-      for (let newline = buffer.indexOf('\n'); newline >= 0; newline = buffer.indexOf('\n')) {
-        const message = JSON.parse(buffer.slice(0, newline)) as { id?: number; method?: string; params?: unknown };
-        buffer = buffer.slice(newline + 1);
-        if (message.id === 1) resolve();
-        if (message.method !== 'message/deliver') continue;
-        const { messageId } = message.params as { messageId: string };
-        socket.write(`${JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { accepted: true } })}\n`);
-        socket.write(`${JSON.stringify({ method: 'turn/started', params: { messageId } })}\n`);
-        socket.write(
-          `${JSON.stringify({ method: 'turn/ended', params: { messageId, stopReason: 'end_turn', answer: 'Done.' } })}\n`,
-        );
-      }
-    });
+  const { previews, interaction } = await sendThrough('full', ['Why?']);
+  expect(previews[0]).toMatchObject({ destination: { harnessLabel: 'proto-harness', trust: 'unverified' } });
+  expect(interaction.invocations.map(item => item.status)).toEqual(['ended-normally']);
+  expect(interaction.handoffs).toEqual([expect.objectContaining({ trust: 'unverified' })]);
+});
+
+it('settles a basic integration’s Messages as not tracked, and never asks before the next', async () => {
+  const { previews, interaction } = await sendThrough('basic', ['First?', 'Second?']);
+  expect(previews[0]).toMatchObject({
+    capability: { evidenceProfile: { start: 'unavailable' }, interruption: { route: 'unavailable' } },
   });
-  try {
-    socket.write(`${JSON.stringify(initialize(endpoint.workspace))}\n`);
-    await ready;
-    const home = await workspace.read({ kind: 'workspace.home', offset: 0, limit: 64 });
-    const started = await workspace.execute({
-      kind: 'review.current-changes.start',
-      commandIdentity: 'public-trust-review-start',
-      expectedStateVersion: home.stateVersion,
-    });
-    if (started.kind !== 'review.current-changes.started' || started.status !== 'accepted')
-      throw new Error('no Review');
-    const bases = await workspace.read({
-      kind: 'review.bases',
-      reviewIdentity: started.reviewIdentity,
-      offset: 0,
-      limit: 8,
-    });
-    const live = bases.status === 'available' ? bases.bases.items.find(item => item.kind === 'live') : undefined;
-    if (live === undefined) throw new Error('no live Basis');
-    const location = { pathBytesBase64: Buffer.from('review.txt').toString('base64'), line: 1 } as const;
-    const message = {
-      reviewIdentity: started.reviewIdentity,
-      originReviewBasisIdentity: live.reviewBasisIdentity,
-      location,
-      body: 'Why?',
-    };
-    const inspection = await workspace.read({ kind: 'harness.review-message.inspect-default', ...message });
-    if (inspection.status !== 'available') throw new Error(`no preview: ${inspection.reason}`);
-    expect(inspection.destination).toMatchObject({ harnessLabel: 'proto-harness', trust: 'unverified' });
-    const committed = await workspace.execute({
-      kind: 'review.message.commit',
-      commandIdentity: 'public-trust-message-commit',
-      expectedStateVersion: inspection.stateVersion,
-      ...message,
-      attachmentIdentity: inspection.destination.attachmentIdentity,
-      inspectionIdentity: inspection.inspectionIdentity,
-      acceptedAcknowledgementRequirementIdentities: [],
-    });
-    expect(committed).toMatchObject({ status: 'accepted' });
-    let interaction = await workspace.read({
-      kind: 'harness.review-interaction',
-      reviewIdentity: started.reviewIdentity,
-      offset: 0,
-      limit: 8,
-    });
-    for (let attempt = 0; attempt < 200 && interaction.invocations[0]?.status !== 'ended-normally'; attempt += 1) {
-      await new Promise(resolve => setTimeout(resolve, 10));
-      interaction = await workspace.read({
-        kind: 'harness.review-interaction',
-        reviewIdentity: started.reviewIdentity,
-        offset: 0,
-        limit: 8,
-      });
-    }
-    expect(interaction.invocations[0]?.status).toBe('ended-normally');
-    expect(interaction.handoffs).toEqual([expect.objectContaining({ trust: 'unverified' })]);
-  } finally {
-    socket.destroy();
-  }
+  // An untracked Message is not unresolved, so the second goes straight away.
+  expect(previews[1]).toMatchObject({ commitment: { status: 'direct', requirements: [] } });
+  expect(interaction.invocations.map(item => item.status)).toEqual(['untracked', 'untracked']);
 });

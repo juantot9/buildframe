@@ -102,7 +102,6 @@ import type {
   HarnessInterruptionIntentIdentity,
   HarnessInterruptionRequested,
   HarnessInvocationIdentity,
-  HarnessInvocationStatus,
   NormalizedHarnessEvidence,
   RequestHarnessInterruptionCommand,
   ReviewedCapabilityManifest,
@@ -144,7 +143,6 @@ import {
   BATCH_PATTERN,
   MAX_ANCHOR_LINE_BYTES,
   MAX_ATTACHMENTS,
-  MAX_EVIDENCE_PER_INVOCATION,
   MAX_HANDOFFS,
   MAX_INTERRUPTION_INTENTS,
   MAX_INVOCATIONS,
@@ -195,6 +193,8 @@ import {
 } from './reviewMessage.js';
 import { boundedText, cloneFrozen, decode, encode, exactUtf8, nthLine, sameValue, stableIdentity } from './utils.js';
 import { trustOf } from './destination.js';
+import { isUntrackedCapability } from './evidenceProfile.js';
+import { applyInvocationEvidence } from './invocationEvidence.js';
 import {
   projectionConnections,
   projectionHandoff,
@@ -833,7 +833,15 @@ export class HarnessInteractionOwner {
       if (invocation.attachmentIdentity !== evidence.attachmentIdentity) {
         return this.#evidenceRefused(evidence, 'attachment-identity-mismatch');
       }
-      let transitioned = this.#applyInvocationEvidence(invocation, evidence);
+      // Only a connector that observes nothing after taking a Message may hand it off.
+      const live = this.#liveAdapters.get(attachment.attachmentIdentity);
+      if (
+        evidence.kind === 'harness.invocation.handed-off' &&
+        !(live?.manifest.capabilities.some(isUntrackedCapability) ?? false)
+      ) {
+        return this.#evidenceRefused(evidence, 'invalid-evidence');
+      }
+      let transitioned = applyInvocationEvidence(invocation, evidence);
       if (typeof transitioned === 'string') {
         return this.#evidenceRefused(evidence, transitioned);
       }
@@ -1271,7 +1279,7 @@ export class HarnessInteractionOwner {
     }
     if (invocation === undefined) return undefined;
     if (invocation.attachmentIdentity !== evidence.attachmentIdentity) return 'attachment-identity-mismatch';
-    const transitioned = this.#applyInvocationEvidence(invocation, evidence);
+    const transitioned = applyInvocationEvidence(invocation, evidence);
     return typeof transitioned === 'string' ? transitioned : 'conflicting-terminal-evidence';
   }
 
@@ -1292,57 +1300,6 @@ export class HarnessInteractionOwner {
     const reviewIdentity = record.workflowIdentity as ReviewIdentity;
     const history = (await this.#loadReviewHistories(stateVersion, [reviewIdentity])).get(reviewIdentity);
     return history?.payload.invocations.find(item => item.invocationIdentity === invocationIdentity);
-  }
-
-  #applyInvocationEvidence(
-    invocation: HarnessInvocationIndexEntry,
-    evidence: Exclude<NormalizedHarnessEvidence, { readonly kind: 'harness.availability.observed' }>,
-  ): HarnessInvocationIndexEntry | HarnessEvidenceRefusalReason {
-    if (invocation.evidenceIdentities.length >= MAX_EVIDENCE_PER_INVOCATION) {
-      return 'state-conflict';
-    }
-    const terminal = new Set<HarnessInvocationStatus>([
-      'rejected',
-      'ended-normally',
-      'failed',
-      'interrupted',
-      'unresolved',
-    ]);
-    if (evidence.kind === 'harness.invocation.start-observed') {
-      if (invocation.status !== 'awaiting-start') return 'illegal-evidence-order';
-      return {
-        ...invocation,
-        status: 'active',
-        evidenceIdentities: [...invocation.evidenceIdentities, evidence.evidenceIdentity],
-      };
-    }
-    if (evidence.kind === 'harness.invocation.rejected') {
-      if (invocation.status !== 'awaiting-start') return 'illegal-evidence-order';
-      return {
-        ...invocation,
-        status: 'rejected',
-        evidenceIdentities: [...invocation.evidenceIdentities, evidence.evidenceIdentity],
-        terminalReason: evidence.reason,
-      };
-    }
-    if (evidence.kind === 'harness.invocation.correlation-lost') {
-      if (terminal.has(invocation.status)) return 'conflicting-terminal-evidence';
-      return {
-        ...invocation,
-        status: 'unresolved',
-        evidenceIdentities: [...invocation.evidenceIdentities, evidence.evidenceIdentity],
-        terminalReason: evidence.reason,
-      };
-    }
-    if (invocation.status !== 'active') {
-      return terminal.has(invocation.status) ? 'conflicting-terminal-evidence' : 'illegal-evidence-order';
-    }
-    return {
-      ...invocation,
-      status: evidence.outcome,
-      evidenceIdentities: [...invocation.evidenceIdentities, evidence.evidenceIdentity],
-      ...(evidence.reason === undefined ? {} : { terminalReason: evidence.reason }),
-    };
   }
 
   /** Whether one more Handoff and Invocation would overflow the live index once settled work moves out. */

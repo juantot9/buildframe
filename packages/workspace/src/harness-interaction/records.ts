@@ -65,6 +65,7 @@ const SETTLED_STATUSES: ReadonlySet<HarnessInvocationStatus> = new Set<HarnessIn
   'ended-normally',
   'failed',
   'interrupted',
+  'untracked',
 ]);
 
 /**

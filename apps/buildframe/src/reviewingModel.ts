@@ -6,7 +6,6 @@ import type {
   DefaultReviewMessageInspectionView,
   HarnessConnectionView,
   HarnessInvocationIdentity,
-  HarnessInvocationView,
   ReviewHarnessInteractionView,
   ReviewMessageLocationInput,
 } from '@buildframe/workspace/harness-interaction';
@@ -130,6 +129,9 @@ export {
   LIVE_FILE_WINDOW_SIZE,
   MAX_PROJECTION_ATTEMPTS,
 } from './reviewingLimits.js';
+import { messageState } from './reviewingMessageState.js';
+
+export { messageInterrupting, messageInvocation, messageState } from './reviewingMessageState.js';
 
 const MESSAGE_MAX_BYTES = 256 * 1024;
 /** Keys that write a Message or move the Review's own files or saved points; a shown step waits for Esc first. */
@@ -918,51 +920,6 @@ function preferCurrentSide(rows: readonly ReviewProjectedDiffRow[], index: numbe
     if (row.kind !== 'deletion') break;
   }
   return rows[index];
-}
-
-export function messageInvocation(
-  state: ReviewingApplicationState,
-  item: ReviewMessageListItem,
-): HarnessInvocationView | undefined {
-  const interaction = state.review?.harnessInteraction;
-  const handoff = interaction?.handoffs.find(
-    candidate => candidate.reviewMessageIdentity === item.reviewMessageIdentity,
-  );
-  if (handoff === undefined) return undefined;
-  return interaction?.invocations.find(candidate => candidate.handoffIdentity === handoff.handoffIdentity);
-}
-
-/** A running turn the user asked to stop and the Harness has not yet ended. */
-export function messageInterrupting(invocation: HarnessInvocationView | undefined): boolean {
-  return (
-    (invocation?.status === 'awaiting-start' || invocation?.status === 'active') &&
-    invocation.interruptionIntentIdentities.length > 0
-  );
-}
-
-/** How a sent Message stands; the list, the card and the spinner all read this. */
-export function messageState(state: ReviewingApplicationState, item: ReviewMessageListItem): MessageState {
-  if (item.response !== undefined) return 'answered';
-  const invocation = messageInvocation(state, item);
-  // Without its Handoff on screen nothing is known about the turn; never claim one.
-  if (invocation === undefined) return 'not-loaded';
-  if (messageInterrupting(invocation)) return 'stopping';
-  switch (invocation.status) {
-    case 'awaiting-start':
-      return 'waiting';
-    case 'active':
-      return 'working';
-    case 'interrupted':
-      return 'interrupted';
-    case 'failed':
-      return 'failed';
-    case 'rejected':
-      return 'not-sent';
-    case 'unresolved':
-      return 'unknown';
-    case 'ended-normally':
-      return 'no-answer';
-  }
 }
 
 function messageItem(state: ReviewingApplicationState): ReviewMessageListItem | undefined {

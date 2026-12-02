@@ -315,7 +315,11 @@ class OpenConnectorSession implements ConnectorSession {
         if (turn?.phase === 'submitting' && turn.answer !== undefined) {
           turn.answer('taken');
           turn.phase = 'submitted';
-          this.#armNoStart(turn);
+          if (turn.directive.capabilitySnapshot.capability.evidenceProfile.start === 'unavailable') {
+            // Nothing after this is observed: the Message settles untracked now.
+            this.#finish(turn, 'ended');
+            await this.#emitTurn(turn, 'handed-off', { kind: 'harness.invocation.handed-off' });
+          } else this.#armNoStart(turn);
         }
         break;
       case 'own-input-refused':

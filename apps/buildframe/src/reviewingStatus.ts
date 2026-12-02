@@ -33,6 +33,8 @@ export type MessageState =
   | 'not-sent'
   | 'unknown'
   | 'no-answer'
+  /** Taken by an integration that reports no turns; BuildFrame can't follow it. */
+  | 'not-tracked'
   /** Its Handoff is not in the loaded interaction window. */
   | 'not-loaded';
 
@@ -54,6 +56,7 @@ const MESSAGE_LOOK: Record<MessageState, BadgeLook> = {
   'not-sent': { glyph: '✗', ascii: 'x', word: 'not sent', tone: 'danger' },
   unknown: { glyph: '?', ascii: '?', word: 'unknown', tone: 'warning' },
   'no-answer': { glyph: '·', ascii: '-', word: 'no answer', tone: 'muted' },
+  'not-tracked': { glyph: '–', ascii: '-', word: 'not tracked', tone: 'muted' },
   'not-loaded': { glyph: '?', ascii: '?', word: 'not loaded', tone: 'muted' },
 };
 

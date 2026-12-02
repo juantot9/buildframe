@@ -44,13 +44,39 @@ const WRITE_LIMITATION =
   'The harness may modify the workspace with whatever tools its session has; BuildFrame communicates the authority and bounds nothing.';
 const DELIVERY_LIMITATION = 'Each Review Message is accepted for the harness to run as its own turn once it is free.';
 
+const TRACKED = {
+  evidenceProfile: {
+    dispatchRejection: 'correlated',
+    start: 'correlated',
+    normalEnd: 'correlated',
+    failure: 'correlated',
+    interruption: 'correlated',
+    replay: 'unavailable',
+  },
+  interruption: { route: 'direct-request' },
+} as const;
+
+const UNTRACKED = {
+  evidenceProfile: {
+    dispatchRejection: 'correlated',
+    start: 'unavailable',
+    normalEnd: 'unavailable',
+    failure: 'unavailable',
+    interruption: 'unavailable',
+    replay: 'unavailable',
+  },
+  interruption: { route: 'unavailable' },
+} as const;
+
 /**
  * The internal Capability Manifest for a public one. Unverified integrations
  * get the same authority choice a reviewed connector without enforcement has:
  * workspace-write, communicated. Only Review Messages are delivered; a Review
- * of Questions goes to connectors that render it.
+ * of Questions goes to connectors that render it. A basic integration only
+ * takes Messages, so its Messages settle as not tracked.
  */
 export function unverifiedCapabilityManifest(manifest: PublicIntegrationManifest): ReviewedCapabilityManifest {
+  const basic = manifest.level === 'basic';
   return Object.freeze<ReviewedCapabilityManifest>({
     schema: 'neoflow.harness-capabilities/1',
     adapterImplementationIdentity: `${UNVERIFIED_IMPLEMENTATION_PREFIX}${manifest.name}`,
@@ -59,20 +85,14 @@ export function unverifiedCapabilityManifest(manifest: PublicIntegrationManifest
     capabilities: Object.freeze([
       {
         contractVersion: 1,
-        capabilityIdentity: 'unverified-direct-workspace-write-review-v1',
+        capabilityIdentity: basic
+          ? 'unverified-direct-workspace-write-review-basic-v1'
+          : 'unverified-direct-workspace-write-review-v1',
         handoffKind: 'submit-review-batch',
         route: 'direct',
         authority: 'workspace-write',
         effectConstraint: { strength: 'communicated', scope: 'harness-tools', limitation: WRITE_LIMITATION },
-        evidenceProfile: {
-          dispatchRejection: 'correlated',
-          start: 'correlated',
-          normalEnd: 'correlated',
-          failure: 'correlated',
-          interruption: 'correlated',
-          replay: 'unavailable',
-        },
-        interruption: { route: 'direct-request' },
+        ...(basic ? UNTRACKED : TRACKED),
         artifactResultContract: {
           contractVersion: 1,
           contractIdentity: 'unverified-final-answer-v1',
@@ -86,8 +106,12 @@ export function unverifiedCapabilityManifest(manifest: PublicIntegrationManifest
           UNVERIFIED_LIMITATION,
           WRITE_LIMITATION,
           DELIVERY_LIMITATION,
-          ...(manifest.canInterrupt ? [] : ['This integration cannot interrupt a running turn.']),
-          'Normal settlement proves only the turn lifecycle the integration reported, not that the Message was understood or applied.',
+          ...(basic
+            ? ['This integration reports no turns: BuildFrame can’t tell whether a Message was worked on, or how.']
+            : [
+                ...(manifest.canInterrupt ? [] : ['This integration cannot interrupt a running turn.']),
+                'Normal settlement proves only the turn lifecycle the integration reported, not that the Message was understood or applied.',
+              ]),
         ],
       },
     ]),

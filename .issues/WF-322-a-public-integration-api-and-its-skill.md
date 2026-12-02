@@ -94,6 +94,13 @@ Ships in 0.2.0 as experimental; not in 0.1.0 (gate 2026-12-02).
   doctor (`proto-harness (unverified)`, `facts.unverified`). An answer that is
   cut (`answerTruncated`) or over 16 KiB is kept, cut on a character boundary
   with a note, instead of dropped.
+- Slice 3: the basic level. A basic integration only takes Messages, so its
+  capability declares start, end, failure and interruption unavailable (a
+  second evidence profile the Workspace now accepts, with no interruption
+  route). Once taken, the connector reports `harness.invocation.handed-off`
+  and the Message settles `untracked`: shown "– not tracked", never unknown,
+  so it never makes the next Message ask first. Only an untracked
+  capability may hand a Message off.
 
 ## Branch
 

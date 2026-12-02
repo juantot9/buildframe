@@ -242,9 +242,9 @@ describe('the public integration wire', () => {
     const integration = await open();
     integration.send({ jsonrpc: '2.0', id: 7, method: 'turn/interrupt', params: {} });
     expect(await integration.next(message => message.id === 7)).toMatchObject({ error: { code: -32002 } });
-    integration.send(initialize({ level: 'basic' }));
+    integration.send(initialize({}, { protocolVersion: 2 }));
     expect(await integration.next(message => message.id === 1)).toMatchObject({
-      error: { code: -32003, data: { levels: ['full'] } },
+      error: { code: -32003, data: { protocolVersions: [1], levels: ['basic', 'full'] } },
     });
     integration.send({ ...initialize(), id: 2, params: { ...initialize().params, manifest: { name: '' } } });
     expect(await integration.next(message => message.id === 2)).toMatchObject({ error: { code: -32602 } });

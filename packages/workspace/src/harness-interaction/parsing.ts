@@ -13,7 +13,6 @@ import { sha256 } from '../sha256.js';
 import type {
   HarnessAcknowledgementIdentity,
   HarnessAcknowledgementRequirementIdentity,
-  HarnessAttachmentDestination,
   HarnessAttachmentEstablishment,
   HarnessAttachmentIdentity,
   HarnessAvailability,
@@ -69,18 +68,10 @@ import {
   SHA256_PATTERN,
   SNAPSHOT_PATTERN,
 } from './limits.js';
-import { normalizeDestination } from './destination.js';
+import { parseDestination } from './destination.js';
 import { parseHandoffEntry } from './handoffEntry.js';
 import { normalizeAttachment, normalizeAvailability, normalizeManifest } from './normalization.js';
 import { boundedEvidenceIdentity, boundedText } from './utils.js';
-
-export function parseDestination(value: unknown): HarnessAttachmentDestination {
-  try {
-    return normalizeDestination(value);
-  } catch {
-    throw new HarnessStateProblem();
-  }
-}
 
 export function parseAvailability(value: unknown): HarnessAvailability {
   try {
@@ -124,6 +115,7 @@ function parseInvocationEntry(item: unknown, allowStartObservationDeadline: bool
       'failed',
       'interrupted',
       'unresolved',
+      'untracked',
     ] as const) ||
     !Array.isArray(item.evidenceIdentities) ||
     item.evidenceIdentities.length > MAX_EVIDENCE_PER_INVOCATION ||

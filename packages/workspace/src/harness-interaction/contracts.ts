@@ -14,8 +14,18 @@ import type {
 import type { CurrentChangedFile } from '../workspaceEvidence/index.js';
 import type { WorkspaceIdentity } from '../baseTypes.js';
 import type { HarnessConnectionView, HarnessTrust } from './connectionContracts.js';
+import type { DirectEvidenceProfile, DirectInterruption } from './evidenceProfile.js';
+
+import type { NormalizedHarnessEvidence } from './evidenceContracts.js';
+export type { NormalizedHarnessEvidence } from './evidenceContracts.js';
 
 export type { HarnessConnectionEntry, HarnessConnectionView, HarnessTrust } from './connectionContracts.js';
+export type {
+  DirectEvidenceProfile,
+  DirectInterruption,
+  TrackedEvidenceProfile,
+  UntrackedEvidenceProfile,
+} from './evidenceProfile.js';
 
 declare const harnessAttachmentIdentityBrand: unique symbol;
 declare const harnessCompatibilityIdentityBrand: unique symbol;
@@ -101,17 +111,8 @@ export interface DirectReviewCapabilityContract {
   readonly route: 'direct';
   readonly authority: DirectReviewAuthority;
   readonly effectConstraint: DirectReviewEffectConstraint;
-  readonly evidenceProfile: {
-    readonly dispatchRejection: 'correlated';
-    readonly start: 'correlated';
-    readonly normalEnd: 'correlated';
-    readonly failure: 'correlated';
-    readonly interruption: 'correlated';
-    readonly replay: 'unavailable';
-  };
-  readonly interruption: {
-    readonly route: 'direct-request';
-  };
+  readonly evidenceProfile: DirectEvidenceProfile;
+  readonly interruption: DirectInterruption;
   readonly artifactResultContract: {
     readonly contractVersion: 1;
     readonly contractIdentity: string;
@@ -325,43 +326,6 @@ export interface NormalizedReviewResponseResult {
   readonly byteLength: number;
   readonly sha256: string;
 }
-
-export type NormalizedHarnessEvidence =
-  | {
-      readonly kind: 'harness.availability.observed';
-      readonly evidenceIdentity: string;
-      readonly attachmentIdentity: HarnessAttachmentIdentity;
-      readonly availability: HarnessAvailability;
-    }
-  | {
-      readonly kind: 'harness.invocation.start-observed';
-      readonly evidenceIdentity: string;
-      readonly attachmentIdentity: HarnessAttachmentIdentity;
-      readonly invocationIdentity: HarnessInvocationIdentity;
-    }
-  | {
-      readonly kind: 'harness.invocation.terminal-observed';
-      readonly evidenceIdentity: string;
-      readonly attachmentIdentity: HarnessAttachmentIdentity;
-      readonly invocationIdentity: HarnessInvocationIdentity;
-      readonly outcome: 'ended-normally' | 'failed' | 'interrupted';
-      readonly result?: NormalizedReviewResponseResult;
-      readonly reason?: 'harness-failed' | 'effect-constraint-failed' | 'interruption-observed';
-    }
-  | {
-      readonly kind: 'harness.invocation.rejected';
-      readonly evidenceIdentity: string;
-      readonly attachmentIdentity: HarnessAttachmentIdentity;
-      readonly invocationIdentity: HarnessInvocationIdentity;
-      readonly reason: 'harness-rejected' | 'host-unavailable' | 'capability-withdrawn';
-    }
-  | {
-      readonly kind: 'harness.invocation.correlation-lost';
-      readonly evidenceIdentity: string;
-      readonly attachmentIdentity: HarnessAttachmentIdentity;
-      readonly invocationIdentity: HarnessInvocationIdentity;
-      readonly reason: 'attachment-lost' | 'correlation-lost' | 'terminal-evidence-lost';
-    };
 
 export type HarnessEvidenceRefusalReason =
   | 'invalid-evidence'
@@ -875,7 +839,9 @@ export type HarnessInvocationStatus =
   | 'ended-normally'
   | 'failed'
   | 'interrupted'
-  | 'unresolved';
+  | 'unresolved'
+  /** Taken by a connector that observes nothing after; no outcome is claimed. */
+  | 'untracked';
 
 export interface HarnessHandoffView {
   readonly handoffIdentity: HarnessHandoffIdentity;

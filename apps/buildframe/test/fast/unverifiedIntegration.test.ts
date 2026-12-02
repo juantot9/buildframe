@@ -8,9 +8,12 @@ import type { ReviewMessageListItem } from '@buildframe/workspace/projection';
 
 import {
   messageDestinationLabel,
+  messageOutcomeLabel,
   messagePreviewAssessment,
   messageTrustNote,
+  stateBadge,
 } from '../../src/reviewingMessageWords.js';
+import { messageState } from '../../src/reviewingMessageState.js';
 import type { ReviewingApplicationState } from '../../src/reviewingModel.js';
 import { agentIndicator, headerNote } from '../../src/shellChrome.js';
 import type { Look } from '../../src/shellLook.js';
@@ -43,14 +46,14 @@ function connection(trust: 'unverified' | undefined, connected = true): HarnessC
 
 type Preview = Extract<DefaultReviewMessageInspectionView, { readonly status: 'available' }>;
 
-const preview = (trust: 'unverified' | undefined): Preview =>
+const preview = (trust: 'unverified' | undefined, start: 'correlated' | 'unavailable' = 'correlated'): Preview =>
   ({
     destination: {
       harnessLabel: 'proto-harness',
       sessionLabel: 'Fix the parser',
       ...(trust === undefined ? {} : { trust }),
     },
-    capability: { authority: 'workspace-write' },
+    capability: { authority: 'workspace-write', evidenceProfile: { start } },
     commitment: { status: 'direct' },
   }) as unknown as Preview;
 
@@ -72,6 +75,28 @@ describe('an unverified integration', () => {
     );
     expect(messageDestinationLabel(preview(undefined).destination)).toBe('proto-harness · Fix the parser');
     expect(messagePreviewAssessment(preview(undefined))).toBe('Sends right away. proto-harness may edit your files.');
+    // A basic integration reports no turns, and the preview says what History will show.
+    expect(messagePreviewAssessment(preview('unverified', 'unavailable'))).toBe(
+      'Sends right away. proto-harness may edit your files. It reports no turns, so History will show this Message as not tracked.',
+    );
+  });
+
+  it('shows a Message to a basic integration as not tracked, never unknown', () => {
+    const item = { reviewMessageIdentity: 'rvm_a' } as unknown as ReviewMessageListItem;
+    const state = {
+      animationFrame: 0,
+      presentation: { ascii: false, noColor: false },
+      agentLabel: 'proto-harness',
+      review: {
+        harnessInteraction: {
+          handoffs: [{ handoffIdentity: 'hho_a', reviewMessageIdentity: 'rvm_a', trust: 'unverified' }],
+          invocations: [{ handoffIdentity: 'hho_a', status: 'untracked', interruptionIntentIdentities: [] }],
+        },
+      },
+    } as unknown as ReviewingApplicationState;
+    expect(messageState(state, item)).toBe('not-tracked');
+    expect(stateBadge(state, item)).toMatchObject({ glyph: '–', word: 'not tracked', tone: 'muted' });
+    expect(messageOutcomeLabel(state, item)).toMatch(/took it\. It doesn’t report its turns/u);
   });
 
   it('keeps it in History from the Handoff, after the agent is gone', () => {

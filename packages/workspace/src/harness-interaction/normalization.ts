@@ -8,6 +8,7 @@ import type {
 } from '../reviewing/index.js';
 import { sha256 } from '../sha256.js';
 import { normalizeDestination } from './destination.js';
+import { normalizeDirectEvidence } from './evidenceProfile.js';
 import type { WorkspaceIdentity } from '../baseTypes.js';
 import type {
   AskPiReviewQuestionCommand,
@@ -97,6 +98,7 @@ export function isDirectReviewEffectConstraint(
 }
 
 function normalizeDirectCapability(value: Record<string, unknown>): DirectReviewCapabilityContract {
+  const evidence = normalizeDirectEvidence(value.evidenceProfile, value.interruption);
   if (
     !hasOnlyKeys(value, [
       'contractVersion',
@@ -120,24 +122,7 @@ function normalizeDirectCapability(value: Record<string, unknown>): DirectReview
     !hasOnlyKeys(value.effectConstraint, ['strength', 'scope', 'limitation']) ||
     !isDirectReviewEffectConstraint(value.authority, value.effectConstraint) ||
     !boundedText(value.effectConstraint.limitation, LIMITATION_MAX_BYTES) ||
-    !isRecord(value.evidenceProfile) ||
-    !hasOnlyKeys(value.evidenceProfile, [
-      'dispatchRejection',
-      'start',
-      'normalEnd',
-      'failure',
-      'interruption',
-      'replay',
-    ]) ||
-    value.evidenceProfile.dispatchRejection !== 'correlated' ||
-    value.evidenceProfile.start !== 'correlated' ||
-    value.evidenceProfile.normalEnd !== 'correlated' ||
-    value.evidenceProfile.failure !== 'correlated' ||
-    value.evidenceProfile.interruption !== 'correlated' ||
-    value.evidenceProfile.replay !== 'unavailable' ||
-    !isRecord(value.interruption) ||
-    !hasOnlyKeys(value.interruption, ['route']) ||
-    value.interruption.route !== 'direct-request' ||
+    evidence === undefined ||
     !isRecord(value.artifactResultContract) ||
     !hasOnlyKeys(value.artifactResultContract, [
       'contractVersion',
@@ -180,15 +165,8 @@ function normalizeDirectCapability(value: Record<string, unknown>): DirectReview
             scope: 'harness-tools' as const,
             limitation: value.effectConstraint.limitation,
           },
-    evidenceProfile: {
-      dispatchRejection: 'correlated',
-      start: 'correlated',
-      normalEnd: 'correlated',
-      failure: 'correlated',
-      interruption: 'correlated',
-      replay: 'unavailable',
-    },
-    interruption: { route: 'direct-request' },
+    evidenceProfile: evidence.evidenceProfile,
+    interruption: evidence.interruption,
     artifactResultContract: {
       contractVersion: 1,
       contractIdentity: value.artifactResultContract.contractIdentity,
@@ -657,13 +635,13 @@ export function normalizeEvidence(value: unknown): NormalizedHarnessEvidence {
     });
   }
   if (
-    value.kind === 'harness.invocation.start-observed' &&
+    (value.kind === 'harness.invocation.start-observed' || value.kind === 'harness.invocation.handed-off') &&
     hasOnlyKeys(value, ['kind', 'evidenceIdentity', 'attachmentIdentity', 'invocationIdentity']) &&
     typeof value.invocationIdentity === 'string' &&
     INVOCATION_PATTERN.test(value.invocationIdentity)
   ) {
     return cloneFrozen({
-      kind: 'harness.invocation.start-observed',
+      kind: value.kind,
       evidenceIdentity: value.evidenceIdentity,
       attachmentIdentity: value.attachmentIdentity as HarnessAttachmentIdentity,
       invocationIdentity: value.invocationIdentity as HarnessInvocationIdentity,

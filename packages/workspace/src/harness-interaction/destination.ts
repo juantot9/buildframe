@@ -1,5 +1,6 @@
 import { hasOnlyKeys, isRecord } from '../recordCodec.js';
 import type { HarnessAttachmentDestination, HarnessTrust } from './contracts.js';
+import { HarnessStateProblem } from './internalTypes.js';
 import { boundedLabel } from './utils.js';
 
 export function normalizeDestination(value: unknown): HarnessAttachmentDestination {
@@ -26,4 +27,13 @@ export function normalizeDestination(value: unknown): HarnessAttachmentDestinati
 /** The trust a record carries, ready to spread; absent stays absent so older records are unchanged. */
 export function trustOf(value: { readonly trust?: HarnessTrust }): { readonly trust?: HarnessTrust } {
   return value.trust === undefined ? {} : { trust: value.trust };
+}
+
+/** A stored destination; a bad one is a state problem, not a caller's mistake. */
+export function parseDestination(value: unknown): HarnessAttachmentDestination {
+  try {
+    return normalizeDestination(value);
+  } catch {
+    throw new HarnessStateProblem();
+  }
 }
