@@ -36,7 +36,11 @@ export function fitPaneDetail(detail: string, width: number, ellipsis: string): 
   const fits = (): boolean => displayCells(segments.join(' · ')) <= width;
   for (let index = 0; !fits() && index < segments.length;) {
     if (kept(segments[index]!, index)) index += 1;
-    else segments.splice(index, 1);
+    else {
+      segments.splice(index, 1);
+      // The path moves left with each word dropped before it.
+      if (index < pathAt) pathAt -= 1;
+    }
   }
   const joined = segments.join(' · ');
   if (displayCells(joined) <= width) return joined;
