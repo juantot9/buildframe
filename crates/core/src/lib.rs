@@ -1,6 +1,7 @@
 //! Sessions, Steps, storage and Git. The app and the bridge go through this crate
 //! and never touch the database or Git themselves.
 
+mod commits;
 mod compose;
 mod diff;
 mod error;
@@ -12,6 +13,7 @@ mod record;
 mod store;
 mod words;
 
+pub use commits::Commit;
 pub use error::{Error, Result};
 pub use model::*;
 pub use project::{Project, SessionInfo};

@@ -1,5 +1,6 @@
 //! What the app shows. The words are the ones in GLOSSARY.md.
 
+use crate::Commit;
 use std::collections::HashMap;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -99,6 +100,8 @@ pub enum StepKind {
     Outside,
     /// What Git has not committed, with no session behind it.
     Uncommitted,
+    /// One commit, read as a Step.
+    Commit,
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -112,6 +115,7 @@ pub struct Step {
     /// Only a message sent from BuildFrame has its answer here.
     pub answer: Option<String>,
     pub working: bool,
+    pub commit: Option<Commit>,
 }
 
 /// Above this many files a Step is shown by folder.

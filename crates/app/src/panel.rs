@@ -1,7 +1,7 @@
 //! The panel's two lists: Steps with their files, and the user's comments.
 
 use crate::app::{App, Focus, Tab};
-use crate::text::{clock, files, fit, width, wrap};
+use crate::text::{files, fit, when, width, wrap};
 use buildframe_core::{CommentState, Mark, Place};
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -204,13 +204,13 @@ pub fn lines(app: &App, items: &[Item], room: u16, timetable: bool, roomy: bool)
                 for (row, name) in names.into_iter().enumerate() {
                     let glyph = format!("{} ", stop_glyph(app, *step));
                     let lead = match (row, timetable) {
-                        (0, true) => vec![(format!(" {} ", clock(s.started)), Role::Soft), (glyph, Role::Ink)],
+                        (0, true) => vec![(format!(" {} ", when(s.started)), Role::Soft), (glyph, Role::Ink)],
                         (0, false) => vec![(format!(" {glyph}"), Role::Ink)],
                         _ => vec![(indent.into(), Role::Soft)],
                     };
                     add(&mut out, lead.into_iter().chain([(name, Role::Plain)]).collect(), String::new());
                 }
-                let meta = if timetable { meta } else { format!("{}  {meta}", clock(s.started)) };
+                let meta = if timetable { meta } else { format!("{}  {meta}", when(s.started)) };
                 add(&mut out, vec![(format!("{indent}{meta}"), Role::Soft)], String::new());
             }
             Item::Folder(step, name) => {

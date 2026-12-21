@@ -34,6 +34,7 @@ use std::process::ExitCode;
 const HELP: &str = "\
 bframe             show what your coding agent changed in this repository
 bframe --git       show what Git has not committed
+bframe <commit>    review a commit, or a range such as main..HEAD
 bframe --version
 bframe bridge      used by the adapters inside each harness";
 
@@ -55,6 +56,7 @@ fn main() -> ExitCode {
             println!("{HELP}");
             Ok(())
         }
+        [name] if !name.starts_with('-') => run::run(worker::Source::Commits(name.into())),
         _ => Err(format!("bframe does not know this command.\n\n{HELP}")),
     };
     match done {

@@ -107,8 +107,8 @@ fn draw_row(app: &App, t: &Theme, row: &Row, area: Rect, buf: &mut Buffer) {
             let style = if t.look == Look::Edition { t.bold().add_modifier(Modifier::UNDERLINED) } else { t.bold() };
             put(buf, x + 2, y, size, &[(done.into(), t.quiet()), (path, style), (fit(&about, room, false), t.quiet())]);
         }
-        Body::Share(name, list) => {
-            let folder = list.len() > 1;
+        Body::Share(name, list, folder) => {
+            let folder = *folder;
             let size = list.iter().map(|f| step.files[*f].size()).fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1));
             let shares = |f: &usize| step.files[*f].size().0 + step.files[*f].size().1;
             let most = if step.by_folder() {

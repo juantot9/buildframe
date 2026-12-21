@@ -3,7 +3,7 @@
 use crate::app::{App, Focus, Tab};
 use crate::looks::{Look, Theme};
 use crate::panel::{self, Role, stop_glyph};
-use crate::text::{clock, fit, width};
+use crate::text::{fit, when, width};
 use crate::view::{Hit, Hits, Span, put, put_right, roomy};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -110,7 +110,7 @@ pub fn stops(app: &App, t: &Theme, area: Rect, buf: &mut Buffer) {
         }
         let glyph = stop_glyph(app, step);
         if step == app.cursor.step {
-            spans.push((format!(" {glyph} {} ", clock(app.session.steps[step].started)), t.mark()));
+            spans.push((format!(" {glyph} {} ", when(app.session.steps[step].started)), t.mark()));
         } else {
             spans.push((glyph.into(), t.text()));
         }

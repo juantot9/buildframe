@@ -9,7 +9,7 @@ use crate::looks::{LOOKS, Theme};
 use crate::movement::Glide;
 use crate::text::files;
 use crate::worker::Source;
-use buildframe_core::{CommentState, Mark, Place, Project, Session, SessionInfo, StepKind};
+use buildframe_core::{CommentState, Commit, Mark, Place, Project, Session, SessionInfo, StepKind};
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
@@ -36,6 +36,16 @@ pub enum Tab {
 pub enum Ask {
     Edit { path: String, line: usize },
     Show(Source),
+}
+
+/// What the menu is choosing from.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Picking {
+    Everything,
+    /// Commits, the newest first, and where a range starts once the person said so.
+    Commits(Vec<Commit>, Option<usize>),
+    /// Which open session gets the comments.
+    Target,
 }
 
 pub struct App {
@@ -71,6 +81,7 @@ pub struct App {
     pub unseen: usize,
     pub query: String,
     pub menu_at: usize,
+    pub picking: Picking,
     pub notice: Option<String>,
     /// The notice on screen, and since when. It leaves by itself.
     noticed: Option<(String, Instant)>,
@@ -109,6 +120,7 @@ impl App {
             unseen: 0,
             query: String::new(),
             menu_at: 0,
+            picking: Picking::Everything,
             notice: None,
             noticed: None,
             size,
@@ -129,8 +141,14 @@ impl App {
             self.leave_panel();
         }
         let steps = &self.session.steps;
-        let finished = steps.iter().rposition(|s| !s.working && !s.files.is_empty());
-        self.cursor = self.first_left(finished.unwrap_or(steps.len().saturating_sub(1)));
+        let step = if steps.first().is_some_and(|s| s.kind == StepKind::Commit) {
+            // Commits are read in the order they were made.
+            (0..steps.len()).find(|s| self.session.left_in(*s) > 0).unwrap_or(0)
+        } else {
+            let finished = steps.iter().rposition(|s| !s.working && !s.files.is_empty());
+            finished.unwrap_or(steps.len().saturating_sub(1))
+        };
+        self.cursor = self.first_left(step);
         self.show_start();
     }
 
@@ -194,6 +212,10 @@ impl App {
     }
     pub fn only_left(&self) -> bool {
         self.config.is(Setting::Show, "only what is left")
+    }
+    /// Commits or uncommitted changes: no harness session is behind them.
+    pub fn is_loose(&self) -> bool {
+        self.session.harness.is_empty()
     }
     pub fn is_git(&self) -> bool {
         self.session.steps.first().is_some_and(|s| s.kind == StepKind::Uncommitted)
@@ -301,23 +323,45 @@ impl App {
         self.notice = Some(format!("{} not reviewed any more.", files(marks.len())));
     }
 
+    /// The sessions that can take a message now.
+    pub fn targets(&self) -> Vec<&SessionInfo> {
+        self.sessions.iter().filter(|s| s.open).collect()
+    }
+
     pub fn send(&mut self) {
-        let count = self.session.unsent();
-        self.notice = Some(if count == 0 {
-            "There is nothing to send. Press c on a line to comment.".into()
-        } else if self.is_git() {
-            "These changes belong to no session, so there is no agent to send to. Your comments are kept.".into()
-        } else if !self.session.open {
-            "The session is closed. Your comments are kept here, not sent.".into()
-        } else {
-            for comment in self.session.comments.values_mut().filter(|c| c.state == CommentState::NotSent) {
-                comment.state = CommentState::Waiting;
+        if self.session.unsent() == 0 {
+            self.notice = Some("There is nothing to send. Press c on a line to comment.".into());
+        } else if !self.is_loose() {
+            if self.session.open {
+                self.send_to(&self.session.id.clone());
+            } else {
+                self.notice = Some("The session is closed. Your comments are kept here, not sent.".into());
             }
-            if count == 1 { "Sent.".into() } else { format!("Sent {count} comments together.") }
-        });
-        if count > 0 && self.session.open {
-            self.save(|project, session| project.send(session).map(|_| ()));
+        } else {
+            match self.targets()[..] {
+                [] => {
+                    let text = "No session is open in this repository. Your comments are kept here, not sent.";
+                    self.notice = Some(text.into());
+                }
+                [only] => self.send_to(&only.id.clone()),
+                _ => {
+                    self.focus = Focus::Menu;
+                    self.picking = Picking::Target;
+                    self.query.clear();
+                    self.menu_at = 0;
+                }
+            }
         }
+    }
+
+    pub fn send_to(&mut self, target: &str) {
+        let from = self.session.clone();
+        let count = from.unsent();
+        self.notice = Some(if count == 1 { "Sent.".into() } else { format!("Sent {count} comments together.") });
+        for comment in self.session.comments.values_mut().filter(|c| c.state == CommentState::NotSent) {
+            comment.state = CommentState::Waiting;
+        }
+        self.save(|project, _| project.send(&from, target).map(|_| ()));
     }
 
     pub fn working(&self) -> bool {

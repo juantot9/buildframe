@@ -4,14 +4,23 @@ use crate::app::App;
 use crate::looks::Theme;
 use crate::overview::{cell, rows, size};
 use crate::panel::named;
-use crate::text::{clock, fit, wrap};
+use crate::text::{fit, when, wrap};
 use crate::view::{Hit, Hits, bar, facts, put, put_right};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
 pub fn draw(app: &App, t: &Theme, area: Rect, buf: &mut Buffer, hits: &mut Hits) {
     let end = area.right();
-    put(buf, area.x, 0, end, &[("Everything this session changed".into(), t.bold())]);
+    put(
+        buf,
+        area.x,
+        0,
+        end,
+        &[(
+            if app.is_loose() { "Everything these commits changed" } else { "Everything this session changed" }.into(),
+            t.bold(),
+        )],
+    );
     let mut y = 1;
     for part in wrap(&facts(app), area.width as usize) {
         put(buf, area.x, y, end, &[(part, t.quiet())]);
@@ -44,7 +53,7 @@ pub fn draw(app: &App, t: &Theme, area: Rect, buf: &mut Buffer, hits: &mut Hits)
         y,
         end,
         &[
-            (format!("Step {} at {}  ", app.over_step + 1, clock(step.started)), t.ink()),
+            (format!("Step {} at {}  ", app.over_step + 1, when(step.started)), t.ink()),
             (fit(&step.title, area.width.saturating_sub(18), false), t.text()),
         ],
     );

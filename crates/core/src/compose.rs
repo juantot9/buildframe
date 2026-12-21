@@ -6,6 +6,8 @@ pub struct Part {
     pub line: usize,
     pub old_side: bool,
     pub quote: String,
+    /// The commit it is about, when it is not the code as it is now.
+    pub commit: Option<String>,
 }
 
 /// Each comment, then where it is and the code it is about. Nothing else is added.
@@ -13,7 +15,8 @@ pub fn message(parts: &[Part]) -> String {
     let one = |p: &Part| {
         let side = if p.old_side { " (removed line)" } else { "" };
         let quote = if p.quote.trim().is_empty() { String::new() } else { format!("\n> {}", p.quote) };
-        format!("{}\n\n{}:{}{side}{quote}", p.text.trim(), p.path, p.line)
+        let commit = p.commit.as_ref().map(|c| format!(" in commit {c}")).unwrap_or_default();
+        format!("{}\n\n{}:{}{side}{commit}{quote}", p.text.trim(), p.path, p.line)
     };
     parts.iter().map(one).collect::<Vec<_>>().join("\n\n---\n\n")
 }

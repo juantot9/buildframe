@@ -1,10 +1,10 @@
 //! The searchable menu: every command with its key, and every file.
 
-use crate::app::{App, Ask, Focus, Tab};
+use crate::app::{App, Ask, Focus, Picking, Tab};
 use crate::config::Setting;
 use crate::worker::Source;
 use crate::{overview, panel};
-use buildframe_core::Place;
+use buildframe_core::{Commit, Place, SessionInfo};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Command {
@@ -29,6 +29,7 @@ pub enum Command {
     UndoMark,
     Follow,
     Edit,
+    Commits,
     Quit,
 }
 
@@ -54,6 +55,7 @@ pub const COMMANDS: &[(Command, &str, &str)] = &[
     (Command::UndoMark, "Undo the last reviewed mark", "u"),
     (Command::Follow, "Follow the agent as it works", "f"),
     (Command::Edit, "Open this line in your editor", "e"),
+    (Command::Commits, "Review a commit, or several", "r"),
     (Command::Quit, "Quit", "q"),
 ];
 
@@ -62,19 +64,33 @@ pub enum Entry {
     Command(Command, &'static str, &'static str),
     File(Place, String),
     Show(Source, String, &'static str),
+    /// Its place in the list being picked from.
+    Commit(usize),
+    Send(String, String),
 }
 
 pub fn entries(app: &App) -> Vec<Entry> {
     let query = app.query.to_lowercase();
     let fits = |text: &str| query.split_whitespace().all(|word| text.to_lowercase().contains(word));
+    let title = |info: &SessionInfo| if info.title.is_empty() { "no message yet".into() } else { info.title.clone() };
+    match &app.picking {
+        Picking::Everything => {}
+        Picking::Commits(list, _) => {
+            let shown = |c: &Commit| fits(&format!("{} {} {}", c.title, c.author, c.id));
+            return (0..list.len()).filter(|at| shown(&list[*at])).map(Entry::Commit).collect();
+        }
+        Picking::Target => {
+            let all = app.targets().into_iter().map(|s| (s.id.clone(), title(s)));
+            return all.filter(|(_, title)| fits(title)).map(|(id, title)| Entry::Send(id, title)).collect();
+        }
+    }
     let mut out: Vec<Entry> = COMMANDS
         .iter()
         .filter(|(_, label, _)| fits(label))
         .map(|(c, label, key)| Entry::Command(*c, label, key))
         .collect();
     for info in &app.sessions {
-        let title = if info.title.is_empty() { "no message yet" } else { &info.title };
-        let label = format!("Session: {title}");
+        let label = format!("Session: {}", title(info));
         if info.id != app.session.id && fits(&label) {
             out.push(Entry::Show(Source::Session(info.id.clone()), label, if info.open { "open" } else { "closed" }));
         }
@@ -95,7 +111,13 @@ pub fn entries(app: &App) -> Vec<Entry> {
 pub fn run(app: &mut App, command: Command) {
     let reading = !matches!(
         command,
-        Command::Follow | Command::Send | Command::Settings | Command::SideBySide | Command::Edit | Command::Quit
+        Command::Follow
+            | Command::Send
+            | Command::Settings
+            | Command::SideBySide
+            | Command::Edit
+            | Command::Commits
+            | Command::Quit
     );
     if reading {
         app.follow = false;
@@ -133,12 +155,44 @@ pub fn run(app: &mut App, command: Command) {
         Command::UndoMark => app.undo_mark(),
         Command::Follow => app.toggle_follow(),
         Command::Edit => app.open_editor(),
+        Command::Commits => pick_commit(app),
         Command::Quit => app.quit = true,
     }
 }
 
+fn pick_commit(app: &mut App) {
+    let list = app.project.as_ref().map(|p| p.commits()).unwrap_or_default();
+    if list.is_empty() {
+        app.notice = Some("This repository has no commits yet.".into());
+        return;
+    }
+    open(app, Picking::Commits(list, None));
+}
+
+pub fn open(app: &mut App, picking: Picking) {
+    app.focus = Focus::Menu;
+    app.picking = picking;
+    app.query.clear();
+    app.menu_at = 0;
+}
+
+/// Says that a range starts, or ends, at the chosen commit. The same commit again takes it back.
+pub fn start_range(app: &mut App) {
+    let Some(Entry::Commit(at)) = entries(app).get(app.menu_at).cloned() else { return };
+    if let Picking::Commits(_, from) = &mut app.picking {
+        *from = if *from == Some(at) { None } else { Some(at) };
+    }
+}
+
+/// A range that holds both commits, whichever was chosen first.
+pub(crate) fn range(list: &[Commit], a: usize, b: usize) -> String {
+    let (newest, oldest) = (&list[a.min(b)], &list[a.max(b)]);
+    if a == b { newest.id.clone() } else { format!("{}^..{}", oldest.id, newest.id) }
+}
+
 pub fn choose(app: &mut App) {
     let chosen = entries(app).get(app.menu_at).cloned();
+    let picking = std::mem::replace(&mut app.picking, Picking::Everything);
     app.focus = Focus::Reader;
     app.query.clear();
     match chosen {
@@ -148,6 +202,12 @@ pub fn choose(app: &mut App) {
             app.go(place);
         }
         Some(Entry::Show(source, ..)) => app.ask = Some(Ask::Show(source)),
+        Some(Entry::Commit(at)) => {
+            if let Picking::Commits(list, from) = picking {
+                app.ask = Some(Ask::Show(Source::Commits(range(&list, from.unwrap_or(at), at))));
+            }
+        }
+        Some(Entry::Send(id, _)) => app.send_to(&id),
         None => {}
     }
 }

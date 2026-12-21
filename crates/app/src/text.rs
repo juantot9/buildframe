@@ -85,6 +85,22 @@ pub fn wrap(text: &str, room: usize) -> Vec<String> {
     out
 }
 
+/// The local day of a moment, short.
+pub fn day(at: i64) -> String {
+    use chrono::{Local, TimeZone};
+    Local.timestamp_millis_opt(at).single().map_or_else(String::new, |t| t.format("%-d %b %Y").to_string())
+}
+
+/// The time of a moment today, or its day before that. Never wider than six cells.
+pub fn when(at: i64) -> String {
+    use chrono::{Local, TimeZone};
+    let today = Local::now().date_naive();
+    match Local.timestamp_millis_opt(at).single() {
+        Some(t) if at != 0 && t.date_naive() != today => t.format("%-d %b").to_string(),
+        _ => clock(at),
+    }
+}
+
 /// The local time of a moment, as people say it.
 pub fn clock(at: i64) -> String {
     use chrono::{Local, TimeZone};

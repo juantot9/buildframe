@@ -79,7 +79,7 @@ fn a_whole_session_over_lines() {
     let mut project = adapter.project();
     let place = Place { line: 1, ..Place::default() };
     project.write_comment("s", &session.anchor(place).unwrap(), "two", "Why two?").unwrap();
-    project.send("s").unwrap();
+    project.send(&session, "s").unwrap();
     adapter.tell(json!({ "type": "turn-end", "reason": "answer" }));
     let message = adapter.hear();
     assert_eq!(message["type"], "submit");

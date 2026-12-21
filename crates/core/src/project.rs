@@ -77,7 +77,7 @@ impl Project {
         seen.ok().flatten().is_some_and(|seen| now() - seen < ALIVE_FOR)
     }
 
-    fn diff(&mut self, before: &str, after: &str) -> Result<Rc<Vec<FileChange>>> {
+    pub(crate) fn diff(&mut self, before: &str, after: &str) -> Result<Rc<Vec<FileChange>>> {
         if before == after {
             return Ok(Rc::new(vec![]));
         }
@@ -140,9 +140,9 @@ impl Project {
             if files.is_empty() && !working && kind != StepKind::FromHere {
                 continue;
             }
-            steps.push(Step { id: step, kind, title, started, files, answer, working });
+            steps.push(Step { id: step, kind, title, started, files, answer, working, commit: None });
         }
-        self.finish(Session { id: id.into(), harness, steps, open, ..Default::default() }, &latest)
+        self.finish(Session { id: id.into(), harness, steps, open, ..Default::default() }, Some(&latest))
     }
 
     /// What Git has not committed, as one Step.
@@ -160,13 +160,16 @@ impl Project {
             files,
             answer: None,
             working: false,
+            commit: None,
         };
         let steps = if step.files.is_empty() { vec![] } else { vec![step] };
         let id = format!("{UNCOMMITTED}:{}", self.root.display());
-        self.finish(Session { id, steps, ..Default::default() }, &after)
+        self.finish(Session { id, steps, ..Default::default() }, Some(&after))
     }
 
-    fn finish(&mut self, mut session: Session, latest: &str) -> Result<Session> {
+    /// Adds what the person wrote. `latest` is the newest picture, to notice code that changed since;
+    /// a commit never changes.
+    pub(crate) fn finish(&mut self, mut session: Session, latest: Option<&str>) -> Result<Session> {
         let marks: Vec<(i64, String, String)> = {
             let mut query = self.db.prepare_cached("select step, path, content from reviewed where session = ?1")?;
             let rows = query.query_map([&session.id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;

@@ -1,6 +1,6 @@
 //! One frame: header, panel, reader, footer, and whatever floats on top.
 
-use crate::app::{App, Focus, Tab};
+use crate::app::{App, Focus, Picking, Tab};
 use crate::config::Setting;
 use crate::looks::{Look, Theme};
 use crate::text::{files, fit, width, wrap};
@@ -95,7 +95,7 @@ fn step_line(app: &App, t: &Theme, area: Rect, buf: &mut Buffer) {
     } else if app.working() {
         right.push(("Agent working   ".into(), soft));
     }
-    if !app.session.open && !app.is_git() {
+    if !app.session.open && !app.is_loose() {
         right.push(("Session closed   ".into(), soft));
     }
     let left = app.session.left_in(app.cursor.step);
@@ -103,7 +103,8 @@ fn step_line(app: &App, t: &Theme, area: Rect, buf: &mut Buffer) {
         right.push((format!("{left} left   "), soft));
     }
     if step.kind != StepKind::Uncommitted {
-        right.push((format!("Step {} of {}", app.cursor.step + 1, app.session.steps.len()), soft));
+        let word = if step.kind == StepKind::Commit { "Commit" } else { "Step" };
+        right.push((format!("{word} {} of {}", app.cursor.step + 1, app.session.steps.len()), soft));
     }
     let stop = put_right(buf, end, 0, &right);
     put(buf, 2, 0, stop, &[(fit(&step.title, stop.saturating_sub(4), false), strong)]);
@@ -208,6 +209,13 @@ fn hints(app: &App) -> Vec<(String, String)> {
         ],
         Focus::Overview => vec![hint("Enter", "open"), hint("h l", "Step"), hint("Esc", "back to the code")],
         Focus::Settings => vec![hint("h l", "change"), hint("r", "all defaults"), hint("Esc", "done")],
+        Focus::Menu if matches!(app.picking, Picking::Commits(_, None)) => {
+            vec![hint("Enter", "review it"), hint("Tab", "start a range here"), hint("Esc", "close")]
+        }
+        Focus::Menu if matches!(app.picking, Picking::Commits(..)) => {
+            vec![hint("Enter", "review from ● to here"), hint("Tab", "move the start here"), hint("Esc", "close")]
+        }
+        Focus::Menu if app.picking == Picking::Target => vec![hint("Enter", "send"), hint("Esc", "do not send")],
         Focus::Menu => vec![hint("Enter", "run"), hint("Esc", "close")],
         Focus::Reader if app.session.steps.is_empty() => vec![hint(",", "settings"), hint("?", "everything")],
         Focus::Reader => {

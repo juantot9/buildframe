@@ -17,6 +17,7 @@ Use these words in the interface, the code and the docs.
 - **Harness**: the agent program: Claude Code, Pi, Codex or OpenCode.
 - **Adapter**: the small plugin inside a harness. It reports turns and submits Messages, nothing else.
 - **Bridge**: the `bframe bridge` process an Adapter talks to. It holds all the shared logic.
+- **Commit**: a Git commit, read as a Step. A range of them reads like a Session.
 - **Plan**: a Markdown file reviewed like code, whose versions are Steps.
 
 Message states: **not sent**, **waiting**, **working**, **done**, **failed**, **unknown**.

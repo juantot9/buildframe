@@ -1,7 +1,7 @@
 //! Turns part of the session into rows of a page.
 
 use crate::highlight::{Language, Token, tokens};
-use crate::text::{breaks, files, wrap};
+use crate::text::{breaks, day, files, wrap};
 use buildframe_core::*;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -43,7 +43,7 @@ pub enum Body {
     Say(String, Tone),
     FileHead(usize),
     /// A file, or a folder of files, with its share of the Step.
-    Share(String, Vec<usize>),
+    Share(String, Vec<usize>, bool),
     Label(String),
     Code(Code),
     Split(Option<Code>, Option<Code>),
@@ -169,11 +169,13 @@ impl Page<'_> {
             say(&current.title, Tone::Title);
         }
         let (added, removed) = current.size();
-        let mut facts = vec![
+        let commit = current.commit.as_ref().map(|c| format!("{} · {} · {}", c.short(), c.author, day(c.at)));
+        let mut facts: Vec<String> = commit.into_iter().collect();
+        facts.extend([
             files(current.files.len()),
             format!("+{added} −{removed}"),
             format!("{} left to review", self.session.left_in(step)),
-        ];
+        ]);
         for (who, words) in [
             ("shell", "during shell commands"),
             ("shared", "shared with another session"),
@@ -192,10 +194,11 @@ impl Page<'_> {
             rows.push(Row::plain(Body::Blank));
         }
         if current.by_folder() {
-            rows.extend(current.folders().into_iter().map(|(name, list)| Row::plain(Body::Share(name, list))));
+            rows.extend(current.folders().into_iter().map(|(name, list)| Row::plain(Body::Share(name, list, true))));
         } else {
             rows.extend(
-                (0..current.files.len()).map(|f| Row::plain(Body::Share(current.files[f].path.clone(), vec![f]))),
+                (0..current.files.len())
+                    .map(|f| Row::plain(Body::Share(current.files[f].path.clone(), vec![f], false))),
             );
         }
     }

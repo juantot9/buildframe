@@ -13,6 +13,8 @@ pub enum Source {
     Latest,
     Session(String),
     Git,
+    /// A commit, or a range of them, as Git names it.
+    Commits(String),
 }
 
 pub struct News {
@@ -66,7 +68,7 @@ fn work(
     let mut looked = Instant::now();
     loop {
         let mut wanted = last.is_none() || project.changed();
-        if source == Source::Git || last.as_ref().is_some_and(|s| s.harness.is_empty()) {
+        if source == Source::Git || source == Source::Latest {
             wanted |= looked.elapsed() > GIT_EVERY;
         }
         if wanted {
@@ -82,6 +84,7 @@ fn work(
             let session = match &source {
                 Source::Session(id) => project.session(id)?,
                 Source::Latest | Source::Git => project.uncommitted()?,
+                Source::Commits(name) => project.commit_steps(name)?,
             };
             if last.as_ref() != Some(&session) {
                 last = Some(session.clone());

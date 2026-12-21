@@ -1,10 +1,10 @@
 //! Windows over the page: the menu and the settings.
 
-use crate::app::App;
+use crate::app::{App, Picking};
 use crate::config::{SETTINGS, Setting};
 use crate::looks::Theme;
 use crate::menu;
-use crate::text::{fit, wrap};
+use crate::text::{day, fit, wrap};
 use crate::view::{Hit, Hits, put, put_right};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -45,9 +45,19 @@ pub fn window(app: &App, t: &Theme, title: &str, size: (u16, u16), fade: bool, b
 }
 
 pub fn menu(app: &App, t: &Theme, buf: &mut Buffer, hits: &mut Hits) {
-    let area = window(app, t, "Everything", (68, menu::COMMANDS.len() as u16 + 6), true, buf);
+    let (title, prompt, wide) = match app.picking {
+        Picking::Everything => ("Everything", "Type to find a command or a file", 68),
+        Picking::Commits(..) => ("Review commits", "Type to find by words, author or number", 100),
+        Picking::Target => ("Send to which session?", "Type to find a session", 68),
+    };
+    let (list, range) = match &app.picking {
+        Picking::Commits(list, range) => (list.as_slice(), *range),
+        _ => (&[][..], None),
+    };
+    let commit = |at: usize| list.get(at);
+    let area = window(app, t, title, (wide, menu::COMMANDS.len() as u16 + 6), true, buf);
     let typed = if app.query.is_empty() {
-        vec![("▏".into(), t.bold()), ("Type to find a command or a file".into(), t.quiet())]
+        vec![("▏".into(), t.bold()), (prompt.into(), t.quiet())]
     } else {
         vec![(format!("{}▏", app.query), t.bold())]
     };
@@ -70,11 +80,19 @@ pub fn menu(app: &App, t: &Theme, buf: &mut Buffer, hits: &mut Hits) {
             menu::Entry::Command(_, _, key) => (key.to_string(), 0),
             menu::Entry::File(place, _) => (format!("Step {}", place.step + 1), area.width.saturating_sub(12)),
             menu::Entry::Show(_, _, state) => (state.to_string(), 0),
+            menu::Entry::Send(..) => (String::new(), 0),
+            menu::Entry::Commit(at) => {
+                (commit(*at).map(|c| format!("{}  {}", fit(&c.author, 18, false), day(c.at))).unwrap_or_default(), 0)
+            }
         };
         let (left, folder) = match entry {
             menu::Entry::Command(_, label, _) => (label.to_string(), String::new()),
             menu::Entry::File(_, path) => crate::panel::named(path, room),
-            menu::Entry::Show(_, label, _) => (label.clone(), String::new()),
+            menu::Entry::Show(_, label, _) | menu::Entry::Send(_, label) => (label.clone(), String::new()),
+            menu::Entry::Commit(at) => {
+                let mark = if range.is_some() { if range == Some(*at) { "● " } else { "  " } } else { "" };
+                (commit(*at).map(|c| format!("{mark}{}  {}", c.short(), c.title)).unwrap_or_default(), String::new())
+            }
         };
         let stop = put_right(buf, area.right().saturating_sub(1), y, &[(right, soft)]);
         put(buf, area.x + 1, y, stop, &[(fit(&left, stop.saturating_sub(area.x + 2), false), style), (folder, soft)]);

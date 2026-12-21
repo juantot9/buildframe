@@ -84,7 +84,7 @@ fn step(id: i64, title: &str, files: Vec<FileChange>) -> Step {
         _ if files.is_empty() => StepKind::FromHere,
         _ => StepKind::Message,
     };
-    Step { id, kind, title: title.into(), started, files, answer: None, working: false }
+    Step { id, kind, title: title.into(), started, files, answer: None, working: false, commit: None }
 }
 
 pub const LATEST: usize = 5;

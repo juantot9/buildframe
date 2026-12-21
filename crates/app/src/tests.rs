@@ -430,3 +430,40 @@ fn code_is_coloured_by_language() {
         assert_eq!(tokens(line, Language::Rust).len(), line.chars().count());
     }
 }
+
+#[test]
+fn comments_on_commits_go_to_the_session_the_person_picks() {
+    use crate::app::Picking;
+    use buildframe_core::{CommentState, SessionInfo};
+    let mut app = sample((100, 40));
+    app.session.harness.clear();
+    let info = |id: &str, open| SessionInfo {
+        id: id.into(),
+        harness: "claude".into(),
+        title: format!("Work in {id}"),
+        last: 0,
+        open,
+    };
+    app.sessions = vec![info("closed", false)];
+    press(&mut app, "s");
+    assert!(app.notice.as_deref().unwrap().starts_with("No session is open"));
+    app.sessions = vec![info("a", true), info("closed", false), info("b", true)];
+    press(&mut app, "s");
+    assert_eq!((app.focus, &app.picking), (Focus::Menu, &Picking::Target));
+    assert!(text(&app).contains("Send to which session?"));
+    press(&mut app, "in b<enter>");
+    assert_eq!(app.session.unsent(), 0);
+    assert!(app.session.comments.values().any(|c| c.state == CommentState::Waiting));
+}
+
+#[test]
+fn a_folder_with_one_file_is_still_a_folder() {
+    let mut app = sample((130, 60));
+    app.cursor = Place::start(2, 0);
+    let mut session = app.session.clone();
+    let alone = session.steps[5].files[0].clone();
+    session.steps[2].files.push(buildframe_core::FileChange { path: "lonely/place/only.ts".into(), ..alone });
+    app.open(session);
+    press(&mut app, "<left><left><left>");
+    assert!(text(&app).contains("▸ lonely/place"), "{}", text(&app));
+}

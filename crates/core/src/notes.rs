@@ -45,7 +45,7 @@ impl Project {
         self.texts[&key].clone()
     }
 
-    pub(crate) fn read_comments(&mut self, session: &mut Session, latest: &str) -> Result<()> {
+    pub(crate) fn read_comments(&mut self, session: &mut Session, latest: Option<&str>) -> Result<()> {
         // One message has one answer: it goes with its first comment, and the others point there.
         let mut answered: Vec<(i64, String)> = Vec::new();
         for saved in self.saved(&session.id)? {
@@ -54,10 +54,12 @@ impl Project {
                 continue;
             };
             // An old line is history already; it cannot change again.
-            let kept = saved.anchor.old_side
-                || self
-                    .text(latest, &saved.anchor.path)
-                    .is_some_and(|t| t.lines().any(|l| l.replace('\t', "    ").trim_end() == saved.quote.trim_end()));
+            let same =
+                |text: Rc<str>| text.lines().any(|l| l.replace('\t', "    ").trim_end() == saved.quote.trim_end());
+            let kept = match latest.filter(|_| !saved.anchor.old_side) {
+                Some(tree) => self.text(tree, &saved.anchor.path).is_some_and(same),
+                None => true,
+            };
             let (state, answer) = match saved.message {
                 None => (CommentState::NotSent, None),
                 Some((id, state, answer)) => {
@@ -92,20 +94,32 @@ impl Project {
         Ok(())
     }
 
-    /// Puts every unsent comment in one message. None when there was nothing to send.
+    /// Puts the unsent comments on these Steps in one message to an open session, which is
+    /// another one when the Steps are commits or uncommitted changes. None when there were none.
     /// The caller checks that the session is open first.
-    pub fn send(&mut self, session: &str) -> Result<Option<usize>> {
+    pub fn send(&mut self, from: &Session, to: &str) -> Result<Option<usize>> {
         let change = self.db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-        let unsent: Vec<(i64, Part)> = {
+        let mut unsent: Vec<(i64, Part)> = Vec::new();
+        // Only what is on screen: another commit may have comments the person is not looking at.
+        for step in &from.steps {
             let sql = "select id, body, path, line, side, quote from comments
-                       where session = ?1 and message is null and trim(body) <> '' order by step, path, line";
-            let mut query = change.prepare(sql)?;
-            let rows = query.query_map([session], |r| {
-                let old_side = r.get::<_, String>(4)? == "old";
-                Ok((r.get(0)?, Part { text: r.get(1)?, path: r.get(2)?, line: r.get(3)?, old_side, quote: r.get(5)? }))
+                       where session = ?1 and step = ?2 and message is null and trim(body) <> '' order by path, line";
+            let mut query = change.prepare_cached(sql)?;
+            let rows = query.query_map(params![from.id, step.id], |r| {
+                let part = Part {
+                    text: r.get(1)?,
+                    path: r.get(2)?,
+                    line: r.get(3)?,
+                    old_side: r.get::<_, String>(4)? == "old",
+                    quote: r.get(5)?,
+                    commit: step.commit.as_ref().map(|c| c.short().into()),
+                };
+                Ok((r.get(0)?, part))
             })?;
-            rows.collect::<rusqlite::Result<_>>()?
-        };
+            for row in rows {
+                unsent.push(row?);
+            }
+        }
         if unsent.is_empty() {
             return Ok(None);
         }
@@ -113,7 +127,7 @@ impl Project {
         let body = compose::message(&parts);
         change.execute(
             "insert into messages(session, body, state, saved) values(?1, ?2, 'waiting', ?3)",
-            params![session, body, now()],
+            params![to, body, now()],
         )?;
         let message = change.last_insert_rowid();
         for id in &ids {

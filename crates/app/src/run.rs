@@ -32,6 +32,9 @@ pub fn run(source: Source) -> Result<(), String> {
     let home = buildframe_core::home();
     // Before touching the screen, so a plain sentence is what the user sees.
     let project = Project::open(&folder, &home).map_err(|why| why.to_string())?;
+    if let Source::Commits(name) = &source {
+        project.find_commits(name).map_err(|why| why.to_string())?;
+    }
     let mut terminal = ratatui::try_init().map_err(|why| format!("The terminal could not be used: {why}"))?;
     let own = colours::ask();
     enter();

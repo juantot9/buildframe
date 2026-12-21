@@ -69,7 +69,7 @@ impl Camera {
         Ok(Camera { root: root.into(), index, objects, borrowed: inside("objects")? })
     }
 
-    fn git(&self, args: &[&str]) -> Result<Vec<u8>> {
+    pub(crate) fn git(&self, args: &[&str]) -> Result<Vec<u8>> {
         let mut git = command();
         git.arg("-C").arg(&self.root);
         // Hooks and background programs of the repository never run for us.
@@ -100,7 +100,12 @@ impl Camera {
     /// The tree of the last commit, or the empty one before any.
     pub fn committed(&self) -> Result<String> {
         let last = self.git(&["rev-parse", "--verify", "--quiet", "HEAD^{tree}"]);
-        last.or_else(|_| self.git(&["mktree"])).map(line)
+        last.map(line).or_else(|_| self.nothing())
+    }
+
+    /// The tree with nothing in it.
+    pub fn nothing(&self) -> Result<String> {
+        Ok(line(self.git(&["mktree"])?))
     }
 
     pub fn changed(&self, from: &str, to: &str) -> Result<Vec<String>> {

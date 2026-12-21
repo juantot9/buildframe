@@ -10,12 +10,12 @@ Done:
 - [x] The approved screen on real sessions, with saved settings and your own theme
 - [x] The Claude Code adapter; one real session from message to answer
 - [x] Tests on macOS, Linux and Windows
+- [x] Commits and ranges as Steps, from the command line or a picker; their comments go to an open session
 
 Left before the week of daily use:
 
 - [ ] The owner installs it and starts using it
 - [ ] Try it by hand on Windows, in Rex and in WezTerm
-- [ ] Review a commit, not only uncommitted changes
 - [ ] Delete a Session, pin one, and delete after 30 days with its pictures
 - [ ] Find the oldest Claude Code that works
 

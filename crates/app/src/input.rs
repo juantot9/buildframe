@@ -1,6 +1,6 @@
 //! Keys and mouse.
 
-use crate::app::{App, Focus, Tab};
+use crate::app::{App, Focus, Picking, Tab};
 use crate::config::SETTINGS;
 use crate::menu::{self, Command};
 use crate::view::{Hit, Hits};
@@ -53,6 +53,7 @@ fn reading(app: &mut App, event: KeyEvent) {
         KeyCode::Char('d') => Command::SideBySide,
         KeyCode::Char(',') => Command::Settings,
         KeyCode::Char('e') => Command::Edit,
+        KeyCode::Char('r') => Command::Commits,
         KeyCode::Char('q') => Command::Quit,
         KeyCode::Tab => Command::Files,
         code => return moving(app, code),
@@ -63,9 +64,7 @@ fn reading(app: &mut App, event: KeyEvent) {
 fn moving(app: &mut App, code: KeyCode) {
     match code {
         KeyCode::Char('?' | ':') => {
-            app.focus = Focus::Menu;
-            app.query.clear();
-            app.menu_at = 0;
+            menu::open(app, Picking::Everything);
             return;
         }
         KeyCode::Down | KeyCode::Char('j') => app.line(1),
@@ -191,8 +190,12 @@ fn in_menu(app: &mut App, event: KeyEvent) {
         code => code,
     };
     match code {
-        KeyCode::Esc => app.focus = Focus::Reader,
+        KeyCode::Esc => {
+            app.focus = Focus::Reader;
+            app.picking = Picking::Everything;
+        }
         KeyCode::Enter => menu::choose(app),
+        KeyCode::Tab if matches!(app.picking, Picking::Commits(..)) => menu::start_range(app),
         KeyCode::Down | KeyCode::Tab => app.menu_at = (app.menu_at + 1).min(menu::entries(app).len().saturating_sub(1)),
         KeyCode::Up => app.menu_at = app.menu_at.saturating_sub(1),
         KeyCode::Backspace => {

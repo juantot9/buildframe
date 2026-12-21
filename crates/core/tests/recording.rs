@@ -53,6 +53,9 @@ impl Desk {
         project.write_comment(id, &anchor, &session.line(place).unwrap().text, text).unwrap();
         anchor
     }
+    fn send(&self, id: &str) -> Option<usize> {
+        self.project().send(&self.session(id), id).unwrap()
+    }
     fn state(&self, id: &str) -> Vec<CommentState> {
         self.session(id).comments.values().map(|c| c.state).collect()
     }
@@ -138,8 +141,8 @@ fn a_message_goes_out_exactly_once_and_its_answer_comes_back() {
     edit_turn(&desk, &mut recorder, "First", "one\nTWO\nthree\n");
     desk.comment("s", "Why capitals?", 2);
     desk.comment("s", "And this?", 3);
-    assert_eq!(desk.project().send("s").unwrap(), Some(2));
-    assert_eq!(desk.project().send("s").unwrap(), None);
+    assert_eq!(desk.send("s"), Some(2));
+    assert_eq!(desk.send("s"), None);
     assert_eq!(desk.state("s"), [CommentState::Waiting; 2]);
 
     let message = recorder.next_message().unwrap().unwrap();
@@ -170,7 +173,7 @@ fn nothing_waiting_is_sent_by_a_session_that_comes_back() {
     edit_turn(&desk, &mut recorder, "First", "one\n");
     recorder.turn_started("Busy", false).unwrap();
     desk.comment("s", "Wait for me", 0);
-    desk.project().send("s").unwrap();
+    desk.send("s");
     assert_eq!(recorder.next_message().unwrap(), None);
     drop(recorder);
     assert_eq!(desk.state("s"), [CommentState::NotSent]);
@@ -186,7 +189,7 @@ fn outcomes_are_claimed_only_when_known() {
         let mut recorder = desk.recorder("s");
         edit_turn(&desk, &mut recorder, "First", "one\n");
         desk.comment("s", "Why?", 0);
-        desk.project().send("s").unwrap();
+        desk.send("s");
         let message = recorder.next_message().unwrap().unwrap();
         recorder.turn_started(&message.text, true).unwrap();
         after(&mut recorder);
