@@ -11,6 +11,9 @@ use crate::text::files;
 use crate::worker::Source;
 use buildframe_core::{CommentState, Mark, Place, Project, Session, SessionInfo, StepKind};
 use std::collections::HashSet;
+use std::time::{Duration, Instant};
+
+const NOTICE_FOR: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Focus {
@@ -69,6 +72,8 @@ pub struct App {
     pub query: String,
     pub menu_at: usize,
     pub notice: Option<String>,
+    /// The notice on screen, and since when. It leaves by itself.
+    noticed: Option<(String, Instant)>,
     pub size: (u16, u16),
     pub quit: bool,
     pub last_mark: Vec<(usize, usize)>,
@@ -105,6 +110,7 @@ impl App {
             query: String::new(),
             menu_at: 0,
             notice: None,
+            noticed: None,
             size,
             quit: false,
             last_mark: vec![],
@@ -356,6 +362,16 @@ impl App {
     /// Time passing. True when something on screen changed.
     pub fn tick(&mut self) -> bool {
         let mut changed = false;
+        match (&self.notice, &self.noticed) {
+            (Some(now), Some((shown, since))) if now == shown => {
+                if since.elapsed() > NOTICE_FOR {
+                    (self.notice, self.noticed) = (None, None);
+                    changed = true;
+                }
+            }
+            (Some(now), _) => self.noticed = Some((now.clone(), Instant::now())),
+            (None, _) => self.noticed = None,
+        }
         if self.config.is(Setting::Theme, "My theme") && self.mine.read() {
             self.notice = self.mine.problem.clone();
             changed = true;

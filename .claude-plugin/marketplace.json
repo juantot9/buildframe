@@ -1,0 +1,11 @@
+{
+  "name": "buildframe-next",
+  "owner": { "name": "JuanAn Aranda Triana" },
+  "plugins": [
+    {
+      "name": "buildframe",
+      "source": "./adapters/claude",
+      "description": "Records what changed in this session, so you can review it in BuildFrame"
+    }
+  ]
+}

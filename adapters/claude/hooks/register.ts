@@ -1,0 +1,207 @@
+import type { Child, EngineInterface, Register } from 'claude-code'
+
+// This file only reports what happens and submits what it is given.
+// Everything that decides anything is in `bframe bridge`.
+
+let child: Child | undefined
+/** Our message, from being submitted until its turn starts. */
+let submitted: string | undefined
+let ownTurn: string | undefined
+let turnRunning = false
+let shellCalls = 0
+const waiting = new Map<number, () => void>()
+
+const RECORDED = 'recorded'
+const ALWAYS = 'always'
+
+async function list($: EngineInterface, key: string): Promise<string[]> {
+  const value = await $.store.get(key)
+  return Array.isArray(value) ? value.filter(item => typeof item === 'string') : []
+}
+
+async function keep($: EngineInterface, key: string, item: string, wanted: boolean): Promise<void> {
+  const others = (await list($, key)).filter(known => known !== item)
+  // Old sessions fall off the end, so the list never grows without limit.
+  await $.store.set(key, wanted ? [...others, item].slice(-500) : others)
+}
+
+async function tell($: EngineInterface, message: Record<string, unknown>): Promise<void> {
+  if (child === undefined) return
+  try {
+    await $.process.send({ token: child, text: JSON.stringify(message) + '\n' })
+  } catch {
+    child = undefined
+  }
+}
+
+async function connect($: EngineInterface): Promise<string | undefined> {
+  if (child !== undefined) return undefined
+  const program = (await $.env.get('BFRAME_BIN')) ?? 'bframe'
+  try {
+    // The first BuildFrame also had a `bframe`, without a bridge.
+    const { stdout } = await $.process.run([program, '--version'], { timeoutMs: 5000 })
+    if (!/^bframe \d/.test(stdout)) return 'The BuildFrame on this computer is too old. Update it, then run /buildframe again.'
+    child = (await $.process.open({ argv: [program, 'bridge'] })).token
+  } catch {
+    return 'BuildFrame is not installed, or bframe is not on your PATH.'
+  }
+  await tell($, { type: 'hello', harness: 'claude', session: await $.session.id(), cwd: await $.session.cwd() })
+  void listen($, child)
+  return undefined
+}
+
+async function disconnect($: EngineInterface): Promise<void> {
+  const token = child
+  child = undefined
+  $.ui.status(undefined)
+  // Closing its input lets the bridge save and leave by itself.
+  if (token !== undefined) await $.process.end({ token }).catch(() => undefined)
+}
+
+async function listen($: EngineInterface, token: Child): Promise<void> {
+  let rest = ''
+  try {
+    for (;;) {
+      const piece = await $.process.read({ token })
+      if ('exit' in piece) break
+      if (piece.stream !== 'stdout' || !('text' in piece)) continue
+      const lines = (rest + piece.text).split('\n')
+      rest = lines.pop() ?? ''
+      for (const line of lines) hear($, JSON.parse(line))
+    }
+  } catch {
+    // The session is ending, or the bridge is gone.
+  }
+  for (const go of waiting.values()) go()
+  if (child === token) {
+    child = undefined
+    $.ui.status('BuildFrame stopped recording · /buildframe')
+  }
+}
+
+function hear($: EngineInterface, message: { type: string; id: number; text: string; why: string }): void {
+  if (message.type === 'ready') $.ui.status('● BuildFrame')
+  if (message.type === 'problem') $.ui.toast(`BuildFrame: ${message.why}`)
+  if (message.type === 'go') waiting.get(message.id)?.()
+  if (message.type !== 'submit') return
+  submitted = message.text
+  const refused = () => {
+    submitted = undefined
+    void tell($, { type: 'refused' })
+  }
+  $.prompt.submit({ text: message.text, asUser: true }).then(result => {
+    if (result.drop !== undefined) refused()
+  }, refused)
+}
+
+export const register: Register = on => {
+  on('session.start', async ($, e, next) => {
+    const started = await next(e)
+    try {
+      await $.command.register({
+        name: 'buildframe',
+        description: 'Record this session, to review its changes in BuildFrame',
+        argumentHint: '[always|off]',
+      })
+    } catch {
+      $.ui.toast('BuildFrame: another plugin already owns /buildframe. Remove the older BuildFrame plugin.')
+    }
+    // A session recorded before goes on by itself, and so does a folder the person chose.
+    const wanted = (await list($, RECORDED)).includes(await $.session.id()) || (await list($, ALWAYS)).includes(e.cwd)
+    if (wanted) await connect($)
+    return started
+  })
+
+  on('command.run', { command: 'buildframe' }, async ($, e) => {
+    const word = e.args.trim().toLowerCase()
+    const cwd = await $.session.cwd()
+    if (word === 'off') {
+      await keep($, RECORDED, await $.session.id(), false)
+      await keep($, ALWAYS, cwd, false)
+      await disconnect($)
+      $.ui.toast('BuildFrame stopped recording this session.')
+      return {}
+    }
+    if (word !== '' && word !== 'always') {
+      $.ui.toast('Use /buildframe, /buildframe always or /buildframe off.')
+      return {}
+    }
+    const problem = await connect($)
+    if (problem !== undefined) {
+      $.ui.toast(problem)
+      return {}
+    }
+    await keep($, RECORDED, await $.session.id(), true)
+    if (word === 'always') await keep($, ALWAYS, cwd, true)
+    $.ui.toast(
+      word === 'always'
+        ? 'BuildFrame records every session in this folder from now on. Run bframe to review.'
+        : 'BuildFrame is recording this session. Run bframe in another pane to review.',
+    )
+    return {}
+  })
+
+  on('prompt.submit', async ($, e, next) => {
+    if (turnRunning && e.origin?.kind !== 'plugin') await tell($, { type: 'typed', text: e.text })
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
+  on('turn.start', async ($, e, next) => {
+    // Subagents run inside the person's turn.
+    if (e.agentId !== undefined) return next(e)
+    turnRunning = true
+    ownTurn = submitted !== undefined && e.text === submitted ? e.turnId : undefined
+    if (ownTurn !== undefined) submitted = undefined
+    await tell($, { type: 'turn-start', text: e.text })
+    return next(e)
+  })
+
+  on('turn.complete', async ($, e, next) => {
+    if (e.agentId !== undefined) return next(e)
+    turnRunning = false
+    const reason = e.reason === 'answer' ? 'answer' : e.reason === 'aborted' ? 'stopped' : 'failed'
+    // Only the answer to a message from BuildFrame leaves the session.
+    await tell($, { type: 'turn-end', reason, ...(ownTurn === e.turnId ? { answer: e.answer } : {}) })
+    ownTurn = undefined
+    return next(e)
+  })
+
+  on('tool.call', { tool: 'Edit' }, async ($, e, next) => {
+    const ran = await next(e)
+    if (ran.deny === undefined && ran.isError !== true) await tell($, { type: 'edited', path: e.file_path })
+    return ran
+  }).catch(($, e, next) => next(e))
+  on('tool.call', { tool: 'Write' }, async ($, e, next) => {
+    const ran = await next(e)
+    if (ran.deny === undefined && ran.isError !== true) await tell($, { type: 'edited', path: e.file_path })
+    return ran
+  }).catch(($, e, next) => next(e))
+  on('tool.call', { tool: 'NotebookEdit' }, async ($, e, next) => {
+    const ran = await next(e)
+    if (ran.deny === undefined && ran.isError !== true) await tell($, { type: 'edited', path: e.notebook_path })
+    return ran
+  }).catch(($, e, next) => next(e))
+
+  on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
+    await beforeShell($, e.command)
+    const ran = await next(e)
+    await tell($, { type: 'shell-end' })
+    return ran
+  }).catch(($, e, next) => next(e))
+  on('tool.call', { tool: 'PowerShell' }, async ($, e, next) => {
+    await beforeShell($, e.command)
+    const ran = await next(e)
+    await tell($, { type: 'shell-end' })
+    return ran
+  }).catch(($, e, next) => next(e))
+}
+
+/** What changes after this belongs to the command, so the picture comes first. It never waits for long. */
+async function beforeShell($: EngineInterface, command: string): Promise<void> {
+  if (child === undefined) return
+  const id = ++shellCalls
+  const ready = new Promise<void>(done => waiting.set(id, done))
+  await tell($, { type: 'shell-start', id, command })
+  await Promise.race([ready, $.clock.sleep(500)])
+  waiting.delete(id)
+}

@@ -2,17 +2,26 @@
 
 One page. Update it when a stage changes; don't open a ticket for every fix.
 
-## Now: before stage 1
+## Now: stage 1
 
-- [x] Research what users of the four harnesses complain about: `docs/research/harness-review-complaints.md`
-- [x] Owner tries herdr-reviewr: helpful, too basic, too many keys
-- [x] Shape the main screen with Impeccable: `docs/design/main-screen-brief.md`
-- [x] Build a throwaway Rust prototype with made-up data and three rounds: `prototypes/main-screen`
-- [ ] The owner approves round 3 in a real terminal, at split-pane and full width (the screen and the default theme are chosen)
-- [x] Technical spike, except Windows: `docs/research/spike-bridge.md`
-- [ ] Build and run the spike on Windows and Linux
+Done:
 
-No product code before the owner approves round 3.
+- [x] Recording as Steps with authors, Comments and Answers, Reviewed marks, plain Git changes
+- [x] The approved screen on real sessions, with saved settings and your own theme
+- [x] The Claude Code adapter; one real session from message to answer
+- [x] Tests on macOS, Linux and Windows
+
+Left before the week of daily use:
+
+- [ ] The owner installs it and starts using it
+- [ ] Try it by hand on Windows, in Rex and in WezTerm
+- [ ] Review a commit, not only uncommitted changes
+- [ ] Delete a Session, pin one, and delete after 30 days with its pictures
+- [ ] Find the oldest Claude Code that works
+
+Known limits: code colours come from a small lexer, not a parser. Side by side, a replaced old line takes a comment only after a click.
+
+How we got here: `docs/design/main-screen-brief.md` and `docs/research/`.
 
 ## Stages
 

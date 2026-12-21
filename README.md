@@ -2,4 +2,40 @@
 
 See what your coding agent changed, message by message, and comment on any line. It runs in your terminal, beside the agent.
 
-This is a rewrite in progress and there is nothing to install yet. See [the product](PRODUCT.md) and [the plan](docs/plan.md).
+This is a rewrite in progress. It works with Claude Code and has no release yet, so you build it yourself. See [the product](PRODUCT.md) and [the plan](docs/plan.md).
+
+## Try it
+
+You need Git and [Rust](https://rustup.rs). On Windows, Rust also needs the Visual Studio C++ Build Tools.
+
+```bash
+git clone -b next https://github.com/juantot9/buildframe
+cd buildframe
+cargo install --path crates/app
+```
+
+If you used the first BuildFrame, remove it: it has the same command names. Its saved reviews stay where they are.
+
+```bash
+npm rm -g @buildframe/cli
+```
+
+Then in Claude Code, with the path of this folder:
+
+```text
+/plugin uninstall buildframe@buildframe
+/plugin marketplace add <path to this folder>
+/plugin install buildframe@buildframe-next
+```
+
+Start a new session and run `/buildframe`, or `/buildframe always` to record every session in that folder. In another pane, in the same repository, run `bframe`.
+
+`bframe --git` shows what Git has not committed, with no agent. In the app, the bottom line shows the useful keys and `?` finds everything.
+
+## Your data
+
+Everything stays on your computer. Sessions are kept in `~/Library/Application Support/bframe` on macOS, `~/.local/state/bframe` on Linux and `%LOCALAPPDATA%\bframe` on Windows. Settings are in `~/.config/bframe`, or `%APPDATA%\bframe` on Windows. `BFRAME_HOME` puts both somewhere else.
+
+## Work on it
+
+`cargo test`, `cargo clippy --all-targets` and `cargo fmt`. The adapter is in `adapters/claude`; `BFRAME_BIN` makes it use your own build.

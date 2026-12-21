@@ -21,6 +21,10 @@ pub fn key(app: &mut App, event: KeyEvent) {
         Focus::Overview => in_overview(app, event.code),
         Focus::Reader => reading(app, event),
     }
+    // Moving in the newest Step is reading it.
+    if app.cursor.step + 1 == app.session.steps.len() {
+        app.unseen = 0;
+    }
 }
 
 fn reading(app: &mut App, event: KeyEvent) {
