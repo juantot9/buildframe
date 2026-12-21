@@ -1,0 +1,55 @@
+# Plan
+
+One page. Update it when a stage changes; don't open a ticket for every fix.
+
+## Now: before stage 1
+
+- [ ] Research what users of the four harnesses complain about: `docs/research/harness-review-complaints.md`
+- [ ] Shape the main screen with Impeccable, using that research
+- [ ] Build throwaway Rust prototypes, as many directions as the research supports, with made-up data. The owner picks one in a real terminal, at split-pane and full width
+- [ ] Technical spike (questions below)
+
+No product code before the owner picks a direction and the spike has answers.
+
+## Spike questions
+
+1. Can the Claude Code plugin talk to `bframe bridge`? The old plugin could not keep a child's stdin and stdout open, so it polled a local HTTP helper. Try short `bframe` calls that wait for work, so we need no server.
+2. Does a Message reach the agent in under 100 ms through SQLite, with several processes writing?
+3. Does each harness keep its session ID after resume? Claude Code documents that it does unless forked. Check Pi, Codex and OpenCode.
+4. Can we take a picture of the working tree at each turn's start and end fast enough on a 5,000-file repository?
+5. Does it all build and run on Windows?
+
+## Stages
+
+Each stage is used daily before the next one starts.
+
+1. **Review.** Git changes, Comments and Answers, with Claude Code. Done when the owner uses it for a full week without going back to the old version.
+2. **Steps.** The recorded Session, message by message.
+3. **Live.** Follow the agent as it edits, and `bframe show`.
+4. **Everywhere.** Pi, Codex and OpenCode; `bframe setup` and `bframe doctor`; Homebrew, install script, WinGet and npm. **First public release.**
+5. **Plans.**
+
+Later, each needing its own design: undo a Step or a hunk; stage and commit.
+
+## Shape of the code
+
+- **core**: Sessions, Steps, storage (SQLite) and Git.
+- **bridge**: what Adapters use, as JSON lines over stdin and stdout.
+- **app**: the terminal interface. It never touches Git or the database directly.
+
+Adapters are thin: submit text, report turn start and end. Claude Code, Pi and
+OpenCode need a small JavaScript shim, because they load JavaScript.
+
+## How recording starts
+
+`/buildframe` in a session (`!buildframe` in Codex). A resumed Session
+reconnects by itself. `/buildframe always` is an opt-in per repository.
+BuildFrame never opens its own pane.
+
+A Message to a closed Session stays "not sent". When the Session comes back,
+BuildFrame asks once before sending it.
+
+## Not decided
+
+- Whether users can change the format of a Message (the old version had a template file).
+- Everything about layout and looks, until the design work is done.

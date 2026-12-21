@@ -1,0 +1,20 @@
+#!/bin/sh
+# Blocks staged text files over 20,000 bytes. Generated files opt out in .gitattributes.
+max=20000
+list=$(mktemp) || exit 1
+trap 'rm -f "$list"' EXIT
+git diff --cached --name-only --diff-filter=ACMR > "$list" || exit 1
+failed=0
+while IFS= read -r path; do
+  case "$(git check-attr linguist-generated -- "$path")" in *': set' | *': true') continue ;; esac
+  case "$(git diff --cached --numstat -- "$path")" in -*) continue ;; esac
+  size=$(git cat-file -s ":$path") || exit 1
+  if [ "$size" -gt "$max" ]; then
+    echo "Commit blocked: $path is $size bytes; the limit is $max." >&2
+    failed=1
+  fi
+done < "$list"
+if [ "$failed" -ne 0 ]; then
+  echo "Split it by responsibility: one feature, one data type, or one view section per file." >&2
+fi
+exit "$failed"
