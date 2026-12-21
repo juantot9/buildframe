@@ -12,6 +12,7 @@ pub enum Setting {
     Motion,
     Theme,
     Ground,
+    Keep,
 }
 
 pub struct Row {
@@ -82,11 +83,17 @@ pub const SETTINGS: &[Row] = &[
         options: &["dark", "light"],
         help: "For the themes that have both.",
     },
+    Row {
+        setting: Setting::Keep,
+        label: "Keep sessions",
+        options: &["30 days", "90 days", "7 days", "forever"],
+        help: "Counted from their last change. Pinned ones are always kept.",
+    },
 ];
 
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct Config {
-    picks: [usize; 10],
+    picks: [usize; 11],
 }
 
 impl Config {
@@ -105,6 +112,10 @@ impl Config {
     pub fn turn(&mut self, setting: Setting, by: isize) {
         let count = SETTINGS[setting as usize].options.len() as isize;
         self.picks[setting as usize] = (self.get(setting) as isize + by).rem_euclid(count) as usize;
+    }
+    /// How long sessions are kept, in days. None is forever.
+    pub fn keep_days(&self) -> Option<u32> {
+        SETTINGS[Setting::Keep as usize].options[self.get(Setting::Keep)].split(' ').next()?.parse().ok()
     }
     pub fn changed(&self, setting: Setting) -> bool {
         self.get(setting) != 0

@@ -46,6 +46,8 @@ pub enum Picking {
     Commits(Vec<Commit>, Option<usize>),
     /// Which open session gets the comments.
     Target,
+    /// The recorded sessions, to switch to, pin or delete.
+    Sessions,
 }
 
 pub struct App {
@@ -89,6 +91,8 @@ pub struct App {
     pub quit: bool,
     pub last_mark: Vec<(usize, usize)>,
     pub ask: Option<Ask>,
+    /// A session asked to be deleted once, and when. A second ask soon after deletes it.
+    pub deleting: Option<(String, Instant)>,
 }
 
 impl App {
@@ -127,6 +131,7 @@ impl App {
             quit: false,
             last_mark: vec![],
             ask: None,
+            deleting: None,
         }
     }
 

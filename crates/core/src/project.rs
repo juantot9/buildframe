@@ -27,6 +27,9 @@ pub struct SessionInfo {
     pub title: String,
     pub last: i64,
     pub open: bool,
+    /// Kept whatever its age.
+    pub pinned: bool,
+    pub steps: usize,
 }
 
 /// The session that stands for what Git has not committed.
@@ -52,7 +55,8 @@ impl Project {
 
     /// The recorded sessions of this repository, the latest first.
     pub fn sessions(&self) -> Result<Vec<SessionInfo>> {
-        let sql = "select id, harness, last, open, seen,
+        let sql =
+            "select id, harness, last, open, seen, pinned, (select count(*) from steps where session = sessions.id),
                    (select title from steps where session = sessions.id and kind = 'message' order by id limit 1)
                    from sessions where root = ?1 order by last desc";
         let mut query = self.db.prepare(sql)?;
@@ -63,7 +67,9 @@ impl Project {
                 harness: r.get(1)?,
                 last: r.get(2)?,
                 open: r.get::<_, bool>(3)? && alive,
-                title: r.get::<_, Option<String>>(5)?.unwrap_or_default(),
+                title: r.get::<_, Option<String>>(7)?.unwrap_or_default(),
+                pinned: r.get(5)?,
+                steps: r.get(6)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)

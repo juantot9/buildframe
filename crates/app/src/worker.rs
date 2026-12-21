@@ -35,13 +35,13 @@ const LOOK_EVERY: Duration = Duration::from_millis(40);
 const GIT_EVERY: Duration = Duration::from_secs(2);
 
 impl Worker {
-    pub fn start(folder: PathBuf, home: PathBuf, source: Source) -> Worker {
+    pub fn start(folder: PathBuf, home: PathBuf, source: Source, keep: Option<u32>) -> Worker {
         let (tx, news) = channel();
         let (ask, asked) = channel();
         let saves = Arc::new(AtomicU64::new(0));
         let shared = saves.clone();
         std::thread::spawn(move || {
-            if let Err(why) = work(folder, home, source, &tx, &asked, &shared) {
+            if let Err(why) = work(folder, home, source, keep, &tx, &asked, &shared) {
                 let _ = tx.send(Err(why));
             }
         });
@@ -59,11 +59,16 @@ fn work(
     folder: PathBuf,
     home: PathBuf,
     mut source: Source,
+    keep: Option<u32>,
     tx: &Sender<Result<News>>,
     asked: &Receiver<Option<Source>>,
     saves: &AtomicU64,
 ) -> Result<()> {
     let mut project = Project::open(&folder, &home)?;
+    // Old sessions go first, so they are never shown only to vanish.
+    if let Err(why) = project.clean(keep) {
+        eprintln!("bframe: old sessions could not be cleaned up: {why}");
+    }
     let mut last: Option<Session> = None;
     let mut looked = Instant::now();
     loop {

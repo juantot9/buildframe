@@ -44,7 +44,7 @@ pub fn run(source: Source) -> Result<(), String> {
     app.config = files::read_settings();
     app.mine.read();
     app.project = Some(project);
-    let worker = Worker::start(folder, home, source);
+    let worker = Worker::start(folder, home, source, app.config.keep_days());
     let result = play(&mut terminal, &mut app, &worker);
     leave();
     ratatui::restore();

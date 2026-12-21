@@ -81,7 +81,7 @@ impl Recorder {
         };
         match &known {
             None => {
-                let sql = "insert into sessions values(?1, ?2, ?3, ?4, ?4, ?4, 1, ?5)";
+                let sql = "insert into sessions(id, harness, root, created, last, seen, open, tree) values(?1, ?2, ?3, ?4, ?4, ?4, 1, ?5)";
                 recorder.db.execute(sql, params![session, harness, recorder.root, at, tree])?;
             }
             Some((root, _)) if *root != recorder.root => {

@@ -14,6 +14,8 @@ fn comments_on_commits_go_to_the_session_the_person_picks() {
         id: id.into(),
         harness: "claude".into(),
         title: format!("Work in {id}"),
+        pinned: false,
+        steps: 1,
         last: 0,
         open,
     };
@@ -70,4 +72,35 @@ fn app_list() -> Vec<buildframe_core::Commit> {
         a_commit("bb", "Rate limits", "Ben"),
         a_commit("cc", "First page", "Ana"),
     ]
+}
+
+#[test]
+fn a_session_is_deleted_only_on_the_second_ask_and_never_while_recording() {
+    use crate::app::Picking;
+    use buildframe_core::SessionInfo;
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    let mut app = sample((110, 40));
+    let info = |id: &str, open| SessionInfo {
+        id: id.into(),
+        harness: "claude".into(),
+        title: format!("Work in {id}"),
+        last: 0,
+        open,
+        pinned: false,
+        steps: 2,
+    };
+    app.sessions = vec![info("live", true), info("old", false)];
+    crate::menu::open(&mut app, Picking::Sessions);
+    let control =
+        |app: &mut crate::app::App, c| crate::input::key(app, KeyEvent::new(KeyCode::Char(c), KeyModifiers::CONTROL));
+    control(&mut app, 'd');
+    assert!(app.notice.as_deref().unwrap().contains("still being recorded"));
+    control(&mut app, 'p');
+    assert!(app.sessions[0].pinned && text(&app).contains("recording, pinned"));
+    press(&mut app, "<down>");
+    control(&mut app, 'd');
+    assert!(text(&app).contains("This cannot be undone"));
+    assert_eq!(app.sessions.len(), 2);
+    control(&mut app, 'd');
+    assert_eq!(app.sessions.len(), 1);
 }

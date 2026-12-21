@@ -218,6 +218,10 @@ fn hints(app: &App) -> Vec<(String, String)> {
                 vec![("Enter".into(), review), hint("Tab", "stop choosing a range"), hint("Esc", "close")]
             }
         },
+        Focus::Menu if app.picking == Picking::Sessions => {
+            let delete = if app.deleting.is_some() { "delete: press again" } else { "delete" };
+            vec![hint("Enter", "show it"), hint("Ctrl+P", "pin or unpin"), hint("Ctrl+D", delete), hint("Esc", "close")]
+        }
         Focus::Menu if app.picking == Picking::Target => vec![hint("Enter", "send"), hint("Esc", "do not send")],
         Focus::Menu => vec![hint("Enter", "run"), hint("Esc", "close")],
         Focus::Reader if app.session.steps.is_empty() => vec![hint(",", "settings"), hint("?", "everything")],

@@ -45,12 +45,14 @@ pub fn window(app: &App, t: &Theme, title: &str, size: (u16, u16), fade: bool, b
 }
 
 pub fn menu(app: &App, t: &Theme, buf: &mut Buffer, hits: &mut Hits) {
-    if matches!(app.picking, Picking::Commits(..)) {
-        return crate::view_picker::draw(app, t, buf, hits);
+    match app.picking {
+        Picking::Commits(..) => return crate::view_picker::draw(app, t, buf, hits),
+        Picking::Sessions => return crate::view_sessions::draw(app, t, buf, hits),
+        _ => {}
     }
     let (title, prompt, wide) = match app.picking {
         Picking::Everything => ("Everything", "Type to find a command or a file", 68),
-        Picking::Commits(..) => unreachable!("drawn by view_picker"),
+        Picking::Commits(..) | Picking::Sessions => unreachable!("drawn on their own"),
         Picking::Target => ("Send to which session?", "Type to find a session", 68),
     };
     let area = window(app, t, title, (wide, menu::COMMANDS.len() as u16 + 6), true, buf);
@@ -79,13 +81,13 @@ pub fn menu(app: &App, t: &Theme, buf: &mut Buffer, hits: &mut Hits) {
             menu::Entry::File(place, _) => (format!("Step {}", place.step + 1), area.width.saturating_sub(12)),
             menu::Entry::Show(_, _, state) => (state.to_string(), 0),
             menu::Entry::Send(..) => (String::new(), 0),
-            menu::Entry::Commit(_) => (String::new(), 0),
+            menu::Entry::Commit(_) | menu::Entry::Session(_) => (String::new(), 0),
         };
         let (left, folder) = match entry {
             menu::Entry::Command(_, label, _) => (label.to_string(), String::new()),
             menu::Entry::File(_, path) => crate::panel::named(path, room),
             menu::Entry::Show(_, label, _) | menu::Entry::Send(_, label) => (label.clone(), String::new()),
-            menu::Entry::Commit(_) => (String::new(), String::new()),
+            menu::Entry::Commit(_) | menu::Entry::Session(_) => (String::new(), String::new()),
         };
         let stop = put_right(buf, area.right().saturating_sub(1), y, &[(right, soft)]);
         put(buf, area.x + 1, y, stop, &[(fit(&left, stop.saturating_sub(area.x + 2), false), style), (folder, soft)]);

@@ -11,12 +11,12 @@ Done:
 - [x] The Claude Code adapter; one real session from message to answer
 - [x] Tests on macOS, Linux and Windows
 - [x] Commits and ranges as Steps, from the command line or a picker; their comments go to an open session
+- [x] Pin and delete sessions; old ones and the pictures only they used are cleaned up after 30 days, or as set
 
 Left before the week of daily use:
 
 - [ ] The owner installs it and starts using it
 - [ ] Try it by hand on Windows, in Rex and in WezTerm
-- [ ] Delete a Session, pin one, and delete after 30 days with its pictures
 - [ ] Find the oldest Claude Code that works
 
 Known limits: code colours come from a small lexer, not a parser. Side by side, a replaced old line takes a comment only after a click.

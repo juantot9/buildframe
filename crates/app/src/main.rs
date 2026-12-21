@@ -29,6 +29,7 @@ mod view_overview;
 mod view_panel;
 mod view_picker;
 mod view_reader;
+mod view_sessions;
 mod view_windows;
 mod worker;
 

@@ -6,6 +6,7 @@ mod compose;
 mod diff;
 mod error;
 mod git;
+mod keep;
 mod model;
 mod notes;
 mod project;

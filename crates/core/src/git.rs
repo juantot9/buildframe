@@ -93,8 +93,75 @@ impl Camera {
 
     /// The working tree as it is now, without ignored files.
     pub fn picture(&self) -> Result<String> {
-        self.git(&["add", "-A", "--", "."])?;
-        Ok(line(self.git(&["write-tree"])?))
+        let take = || -> Result<String> {
+            self.git(&["add", "-A", "--", "."])?;
+            Ok(line(self.git(&["write-tree"])?))
+        };
+        // After a clean-up our index may name a file's contents that are gone. Reading every file again mends it.
+        take().or_else(|_| {
+            let _ = std::fs::remove_file(&self.index);
+            take()
+        })
+    }
+
+    /// Keeps only what these pictures need, packed, and drops the rest. Only safe while nothing is
+    /// recording in this repository. Contents the repository itself has are never copied.
+    pub fn keep_only(&self, trees: &[String]) -> Result<()> {
+        let wanted = trees.join("\n") + "\n";
+        let mut list = command();
+        list.arg("-C").arg(&self.root).args(["rev-list", "--objects", "--no-object-names", "--stdin"]);
+        let listed = self.feed(list, &wanted)?;
+        let mut pack = command();
+        let into = self.objects.join("pack").join("kept");
+        std::fs::create_dir_all(self.objects.join("pack"))?;
+        pack.arg("-C").arg(&self.root).args(["pack-objects", "--local", "-q"]).arg(&into);
+        let written = line(self.feed(pack, &String::from_utf8_lossy(&listed))?);
+        let keep = [format!("kept-{written}.pack"), format!("kept-{written}.idx"), format!("kept-{written}.rev")];
+        for entry in std::fs::read_dir(&self.objects)?.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.len() == 2 && name.chars().all(|c| c.is_ascii_hexdigit()) {
+                std::fs::remove_dir_all(entry.path())?;
+            }
+        }
+        for entry in std::fs::read_dir(self.objects.join("pack"))?.flatten() {
+            if !keep.contains(&entry.file_name().to_string_lossy().into_owned()) {
+                std::fs::remove_file(entry.path())?;
+            }
+        }
+        Ok(())
+    }
+
+    fn feed(&self, mut git: Command, input: &str) -> Result<Vec<u8>> {
+        use std::io::Write;
+        use std::process::Stdio;
+        git.env("GIT_OBJECT_DIRECTORY", &self.objects).env("GIT_ALTERNATE_OBJECT_DIRECTORIES", &self.borrowed);
+        let mut child = git.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+        let mut stdin = child.stdin.take().expect("asked for a pipe");
+        let input = input.to_string();
+        let writer = std::thread::spawn(move || stdin.write_all(input.as_bytes()));
+        let out = child.wait_with_output()?;
+        let _ = writer.join();
+        if out.status.success() {
+            Ok(out.stdout)
+        } else {
+            Err(Error::Git(String::from_utf8_lossy(&out.stderr).trim().into()))
+        }
+    }
+
+    /// Indexes left by bridges that crashed.
+    pub fn forget_old_indexes(&self, older: std::time::Duration) {
+        let Some(folder) = self.index.parent() else { return };
+        for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+            let old = entry
+                .metadata()
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|t| t.elapsed().ok())
+                .is_some_and(|age| age > older);
+            if old && entry.file_name().to_string_lossy().starts_with("index-") && entry.path() != self.index {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
     }
 
     /// The tree of the last commit, or the empty one before any.

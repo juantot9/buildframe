@@ -27,7 +27,8 @@ pub fn now() -> i64 {
 }
 
 /// Each entry runs once, in order. Never edit one that has shipped; add another.
-const CHANGES: &[&str] = &["
+const CHANGES: &[&str] = &[
+    "
     create table sessions(
         id text primary key, harness text not null, root text not null,
         created integer not null, last integer not null,
@@ -64,7 +65,11 @@ const CHANGES: &[&str] = &["
         content text not null,
         primary key(session, step, path)
     );
-"];
+",
+    "
+    alter table sessions add column pinned integer not null default 0;
+",
+];
 
 pub fn open(home: &Path) -> Result<Connection> {
     make_private(home)?;

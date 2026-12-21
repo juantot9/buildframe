@@ -36,7 +36,7 @@ If Claude Code says BuildFrame is not installed, check that `bframe --version` p
 
 ## Your data
 
-Everything stays on your computer. Sessions are kept in `~/Library/Application Support/bframe` on macOS, `~/.local/state/bframe` on Linux and `%LOCALAPPDATA%\bframe` on Windows. Settings are in `~/.config/bframe`, or `%APPDATA%\bframe` on Windows. `BFRAME_HOME` puts both somewhere else.
+Everything stays on your computer. Sessions are deleted 30 days after their last change unless you pin them; the Sessions list (`?`, then Sessions) pins and deletes, and Settings change the 30 days. Sessions are kept in `~/Library/Application Support/bframe` on macOS, `~/.local/state/bframe` on Linux and `%LOCALAPPDATA%\bframe` on Windows. Settings are in `~/.config/bframe`, or `%APPDATA%\bframe` on Windows. `BFRAME_HOME` puts both somewhere else.
 
 ## Work on it
 

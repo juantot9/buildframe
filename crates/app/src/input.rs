@@ -184,9 +184,10 @@ fn in_settings(app: &mut App, code: KeyCode) {
 
 fn in_menu(app: &mut App, event: KeyEvent) {
     // Letters search here, so Ctrl+N and Ctrl+P move without leaving them.
+    let control = event.modifiers.contains(KeyModifiers::CONTROL);
     let code = match event.code {
-        KeyCode::Char('n') if event.modifiers.contains(KeyModifiers::CONTROL) => KeyCode::Down,
-        KeyCode::Char('p') if event.modifiers.contains(KeyModifiers::CONTROL) => KeyCode::Up,
+        KeyCode::Char('n') if control && app.picking != Picking::Sessions => KeyCode::Down,
+        KeyCode::Char('p') if control && app.picking != Picking::Sessions => KeyCode::Up,
         code => code,
     };
     match code {
@@ -196,6 +197,9 @@ fn in_menu(app: &mut App, event: KeyEvent) {
         }
         KeyCode::Enter => menu::choose(app),
         KeyCode::Tab if matches!(app.picking, Picking::Commits(..)) => menu::start_range(app),
+        KeyCode::Char('p') if control && app.picking == Picking::Sessions => menu::pin(app),
+        KeyCode::Char('d') if control && app.picking == Picking::Sessions => menu::delete(app),
+        KeyCode::Char(_) if control => {}
         KeyCode::Down | KeyCode::Tab => app.menu_at = (app.menu_at + 1).min(menu::entries(app).len().saturating_sub(1)),
         KeyCode::Up => app.menu_at = app.menu_at.saturating_sub(1),
         KeyCode::Backspace => {
