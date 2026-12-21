@@ -1,0 +1,107 @@
+//! The bridge as an adapter meets it: a program that reads and writes lines.
+
+use buildframe_core::{CommentState, Place, Project, Session};
+use serde_json::{Value, json};
+use std::io::{BufRead, BufReader, PipeReader, PipeWriter, Write, pipe};
+use std::path::PathBuf;
+use std::process::Command;
+use std::time::Duration;
+
+struct Adapter {
+    dir: tempfile::TempDir,
+    to: Option<PipeWriter>,
+    from: std::io::Lines<BufReader<PipeReader>>,
+    running: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Adapter {
+    fn new() -> Adapter {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().join("home");
+        let ((input, to), (from, output)) = (pipe().unwrap(), pipe().unwrap());
+        let running = std::thread::spawn(move || buildframe_bridge::run(BufReader::new(input), output, &home).unwrap());
+        Adapter { dir, to: Some(to), from: BufReader::new(from).lines(), running: Some(running) }
+    }
+    fn repo(&self) -> PathBuf {
+        let repo = self.dir.path().join("repo");
+        if !repo.exists() {
+            std::fs::create_dir(&repo).unwrap();
+            assert!(Command::new("git").arg("-C").arg(&repo).args(["init", "-q"]).status().unwrap().success());
+            std::fs::write(repo.join("a.txt"), "one\n").unwrap();
+        }
+        repo
+    }
+    fn tell(&mut self, value: Value) {
+        writeln!(self.to.as_mut().unwrap(), "{value}").unwrap();
+    }
+    fn hear(&mut self) -> Value {
+        serde_json::from_str(&self.from.next().unwrap().unwrap()).unwrap()
+    }
+    fn project(&self) -> Project {
+        Project::open(&self.repo(), &self.dir.path().join("home")).unwrap()
+    }
+    fn wait_for(&self, ready: impl Fn(&Session) -> bool) -> Session {
+        let mut project = self.project();
+        for _ in 0..500 {
+            // The session is saved a moment after `hello`, and grows as the bridge hears more.
+            match project.session("s") {
+                Ok(session) if ready(&session) => return session,
+                _ => std::thread::sleep(Duration::from_millis(20)),
+            }
+        }
+        panic!("it never came: {:#?}", project.session("s").unwrap().steps);
+    }
+    fn close(&mut self) {
+        self.to = None;
+        self.running.take().unwrap().join().unwrap();
+    }
+}
+
+#[test]
+fn a_whole_session_over_lines() {
+    let mut adapter = Adapter::new();
+    let repo = adapter.repo();
+    adapter.tell(json!({ "type": "hello", "harness": "claude", "session": "s", "cwd": repo }));
+    assert_eq!(adapter.hear(), json!({ "type": "ready", "known": false }));
+    adapter.tell(json!({ "type": "turn-start", "text": "Change it" }));
+    // An agent needs a second or more to think before its first edit.
+    adapter.wait_for(|session| !session.steps.is_empty());
+    std::fs::write(repo.join("a.txt"), "two\n").unwrap();
+    adapter.tell(json!({ "type": "edited", "path": repo.join("a.txt") }));
+    adapter.tell(json!({ "type": "something-newer", "than": "us" }));
+    adapter.tell(json!({ "type": "shell-start", "id": 7, "command": "make" }));
+    assert_eq!(adapter.hear(), json!({ "type": "go", "id": 7 }));
+    std::fs::write(repo.join("made.txt"), "x\n").unwrap();
+    adapter.tell(json!({ "type": "shell-end" }));
+
+    // Written and sent while the agent works, so it waits for the turn to end.
+    let session = adapter.wait_for(|session| session.steps[0].files.len() == 2);
+    let mut project = adapter.project();
+    let place = Place { line: 1, ..Place::default() };
+    project.write_comment("s", &session.anchor(place).unwrap(), "two", "Why two?").unwrap();
+    project.send("s").unwrap();
+    adapter.tell(json!({ "type": "turn-end", "reason": "answer" }));
+    let message = adapter.hear();
+    assert_eq!(message["type"], "submit");
+    assert_eq!(message["text"], "Why two?\n\na.txt:1\n> two");
+
+    adapter.tell(json!({ "type": "turn-start", "text": message["text"] }));
+    adapter.tell(json!({ "type": "turn-end", "reason": "answer", "answer": "Two is better." }));
+    adapter.close();
+    let session = project.session("s").unwrap();
+    let comment = &session.comments[&place];
+    assert_eq!((comment.state, comment.answer.as_deref()), (CommentState::Done, Some("Two is better.")));
+    let authors: Vec<_> = session.steps[0].files.iter().map(|f| f.author.short()).collect();
+    assert_eq!(authors, ["agent", "shell"]);
+    assert!(!session.open);
+}
+
+#[test]
+fn it_says_why_it_cannot_record() {
+    let mut adapter = Adapter::new();
+    let nowhere = adapter.dir.path().to_path_buf();
+    adapter.tell(json!({ "type": "hello", "harness": "claude", "session": "s", "cwd": nowhere }));
+    let said = adapter.hear();
+    assert_eq!(said["type"], "problem");
+    assert!(said["why"].as_str().unwrap().contains("not inside a Git repository"));
+}

@@ -1,0 +1,187 @@
+//! One repository, as the app reads it.
+
+use crate::diff;
+use crate::git::{self, Camera};
+use crate::record::ALIVE_FOR;
+use crate::store::{self, now};
+use crate::{Author, FileChange, Mark, Result, Session, Step, StepKind};
+use rusqlite::{Connection, OptionalExtension};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+pub struct Project {
+    pub(crate) db: Connection,
+    pub(crate) camera: Camera,
+    root: PathBuf,
+    version: i64,
+    diffs: HashMap<(String, String), Rc<Vec<FileChange>>>,
+    pub(crate) texts: HashMap<(String, String), Option<Rc<str>>>,
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct SessionInfo {
+    pub id: String,
+    pub harness: String,
+    /// The first message, to tell sessions apart.
+    pub title: String,
+    pub last: i64,
+    pub open: bool,
+}
+
+/// The session that stands for what Git has not committed.
+const UNCOMMITTED: &str = "uncommitted";
+
+impl Project {
+    pub fn open(folder: &Path, home: &Path) -> Result<Project> {
+        let root = git::root(folder)?;
+        let db = store::open(home)?;
+        let camera = Camera::new(&root, home)?;
+        Ok(Project { db, camera, root, version: -1, diffs: HashMap::new(), texts: HashMap::new() })
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// True when another process wrote since the last time this was asked.
+    pub fn changed(&mut self) -> bool {
+        let version = self.db.query_row("pragma data_version", [], |r| r.get(0)).unwrap_or(self.version);
+        std::mem::replace(&mut self.version, version) != version
+    }
+
+    /// The recorded sessions of this repository, the latest first.
+    pub fn sessions(&self) -> Result<Vec<SessionInfo>> {
+        let sql = "select id, harness, last, open, seen,
+                   (select title from steps where session = sessions.id and kind = 'message' order by id limit 1)
+                   from sessions where root = ?1 order by last desc";
+        let mut query = self.db.prepare(sql)?;
+        let rows = query.query_map([self.root.to_string_lossy()], |r| {
+            let alive = now() - r.get::<_, i64>(4)? < ALIVE_FOR;
+            Ok(SessionInfo {
+                id: r.get(0)?,
+                harness: r.get(1)?,
+                last: r.get(2)?,
+                open: r.get::<_, bool>(3)? && alive,
+                title: r.get::<_, Option<String>>(5)?.unwrap_or_default(),
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn is_open(&self, session: &str) -> bool {
+        let seen: rusqlite::Result<Option<i64>> = self
+            .db
+            .query_row("select seen from sessions where id = ?1 and open = 1", [session], |r| r.get(0))
+            .optional();
+        seen.ok().flatten().is_some_and(|seen| now() - seen < ALIVE_FOR)
+    }
+
+    fn diff(&mut self, before: &str, after: &str) -> Result<Rc<Vec<FileChange>>> {
+        if before == after {
+            return Ok(Rc::new(vec![]));
+        }
+        let key = (before.to_string(), after.to_string());
+        if let Some(known) = self.diffs.get(&key) {
+            return Ok(known.clone());
+        }
+        let files = Rc::new(diff::parse(&self.camera.diff(before, after)?));
+        self.diffs.insert(key, files.clone());
+        Ok(files)
+    }
+
+    fn credits(&self, step: i64) -> Result<HashMap<String, Author>> {
+        let mut query = self.db.prepare_cached("select path, who, detail from credits where step = ?1")?;
+        let rows = query.query_map([step], |r| {
+            let author = match r.get::<_, String>(1)?.as_str() {
+                "agent" => Author::Agent,
+                "shell" => Author::Shell(r.get(2)?),
+                "you" => Author::You,
+                "shared" => Author::Shared,
+                _ => Author::Unknown,
+            };
+            Ok((r.get(0)?, author))
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// A recorded session with its Steps, comments and marks.
+    pub fn session(&mut self, id: &str) -> Result<Session> {
+        let harness =
+            self.db.query_row("select harness, tree from sessions where id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?)));
+        let (harness, latest): (String, String) = harness?;
+        type Found = (i64, String, String, i64, Option<i64>, String, String, Option<String>);
+        let found: Vec<Found> = {
+            let sql = "select steps.id, kind, title, started, ended, before, after, answer
+                       from steps left join messages on messages.id = steps.message
+                       where steps.session = ?1 order by steps.id";
+            let mut query = self.db.prepare(sql)?;
+            let row = |r: &rusqlite::Row| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?))
+            };
+            query.query_map([id], row)?.collect::<rusqlite::Result<_>>()?
+        };
+        let open = self.is_open(id);
+        let mut steps = Vec::new();
+        for (step, kind, title, started, ended, before, after, answer) in found {
+            let mut files = (*self.diff(&before, &after)?).clone();
+            let credits = self.credits(step)?;
+            for file in &mut files {
+                file.author = credits.get(&file.path).cloned().unwrap_or(Author::Unknown);
+            }
+            let kind = match kind.as_str() {
+                "here" => StepKind::FromHere,
+                "yours" => StepKind::Yours,
+                "outside" => StepKind::Outside,
+                _ => StepKind::Message,
+            };
+            let working = ended.is_none() && open;
+            // A message typed in the harness that changed no code is only conversation.
+            if files.is_empty() && !working && kind != StepKind::FromHere {
+                continue;
+            }
+            steps.push(Step { id: step, kind, title, started, files, answer, working });
+        }
+        self.finish(Session { id: id.into(), harness, steps, open, ..Default::default() }, &latest)
+    }
+
+    /// What Git has not committed, as one Step.
+    pub fn uncommitted(&mut self) -> Result<Session> {
+        let (before, after) = (self.camera.committed()?, self.camera.picture()?);
+        let mut files = (*self.diff(&before, &after)?).clone();
+        for file in &mut files {
+            file.author = Author::Agent;
+        }
+        let step = Step {
+            id: 0,
+            kind: StepKind::Uncommitted,
+            title: "Changes not committed yet".into(),
+            started: now(),
+            files,
+            answer: None,
+            working: false,
+        };
+        let steps = if step.files.is_empty() { vec![] } else { vec![step] };
+        let id = format!("{UNCOMMITTED}:{}", self.root.display());
+        self.finish(Session { id, steps, ..Default::default() }, &after)
+    }
+
+    fn finish(&mut self, mut session: Session, latest: &str) -> Result<Session> {
+        let marks: Vec<(i64, String, String)> = {
+            let mut query = self.db.prepare_cached("select step, path, content from reviewed where session = ?1")?;
+            let rows = query.query_map([&session.id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+            rows.collect::<rusqlite::Result<_>>()?
+        };
+        let marks: HashMap<(i64, &str), &str> = marks.iter().map(|(s, p, c)| ((*s, p.as_str()), c.as_str())).collect();
+        for (at, step) in session.steps.iter().enumerate() {
+            for (file, f) in step.files.iter().enumerate() {
+                if let Some(content) = marks.get(&(step.id, f.path.as_str())) {
+                    let same = *content == f.content;
+                    session.marks.insert((at, file), if same { Mark::Reviewed } else { Mark::Reopened });
+                }
+            }
+        }
+        self.read_comments(&mut session, latest)?;
+        Ok(session)
+    }
+}
