@@ -8,6 +8,15 @@ publish.workspace = true
 [dependencies]
 buildframe-bridge.workspace = true
 buildframe-core.workspace = true
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+ratatui = "0.30.2"
+unicode-width = "0.2.3"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [lints]
 workspace = true

@@ -1,0 +1,9 @@
+=== src/auth/login.ts|modified|you
+@@ 78 78 safeReturnPath
+-/** Only paths inside this site; anything else goes home. */
++/** Returns the path when it stays inside this site, and "/" otherwise. */
+ function safeReturnPath(path: string | undefined): string {
+-  if (!path || !path.startsWith('/') || path.startsWith('//')) return '/';
++  if (!path?.startsWith('/') || path.startsWith('//')) return '/';
+   return path;
+ }

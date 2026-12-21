@@ -1,0 +1,102 @@
+//! Reads the session in the background, so the screen never waits for Git.
+
+use buildframe_core::{Project, Result, Session, SessionInfo};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::time::{Duration, Instant};
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum Source {
+    /// The latest session, or what Git has not committed when there is none.
+    Latest,
+    Session(String),
+    Git,
+}
+
+pub struct News {
+    pub session: Session,
+    pub sessions: Vec<SessionInfo>,
+    /// How many saves this window had made when the reading began.
+    pub saves: u64,
+}
+
+pub struct Worker {
+    pub news: Receiver<Result<News>>,
+    ask: Sender<Option<Source>>,
+    pub saves: Arc<AtomicU64>,
+}
+
+const LOOK_EVERY: Duration = Duration::from_millis(40);
+/// With no bridge to tell us, the working tree itself is looked at.
+const GIT_EVERY: Duration = Duration::from_secs(2);
+
+impl Worker {
+    pub fn start(folder: PathBuf, home: PathBuf, source: Source) -> Worker {
+        let (tx, news) = channel();
+        let (ask, asked) = channel();
+        let saves = Arc::new(AtomicU64::new(0));
+        let shared = saves.clone();
+        std::thread::spawn(move || {
+            if let Err(why) = work(folder, home, source, &tx, &asked, &shared) {
+                let _ = tx.send(Err(why));
+            }
+        });
+        Worker { news, ask, saves }
+    }
+    pub fn show(&self, source: Source) {
+        let _ = self.ask.send(Some(source));
+    }
+    pub fn read_again(&self) {
+        let _ = self.ask.send(None);
+    }
+}
+
+fn work(
+    folder: PathBuf,
+    home: PathBuf,
+    mut source: Source,
+    tx: &Sender<Result<News>>,
+    asked: &Receiver<Option<Source>>,
+    saves: &AtomicU64,
+) -> Result<()> {
+    let mut project = Project::open(&folder, &home)?;
+    let mut last: Option<Session> = None;
+    let mut looked = Instant::now();
+    loop {
+        let mut wanted = last.is_none() || project.changed();
+        if source == Source::Git || last.as_ref().is_some_and(|s| s.harness.is_empty()) {
+            wanted |= looked.elapsed() > GIT_EVERY;
+        }
+        if wanted {
+            looked = Instant::now();
+            let saves = saves.load(Ordering::SeqCst);
+            let sessions = project.sessions()?;
+            if source == Source::Latest
+                && let Some(latest) = sessions.first()
+            {
+                // From here on it stays with that one; the menu changes it.
+                source = Source::Session(latest.id.clone());
+            }
+            let session = match &source {
+                Source::Session(id) => project.session(id)?,
+                Source::Latest | Source::Git => project.uncommitted()?,
+            };
+            if last.as_ref() != Some(&session) {
+                last = Some(session.clone());
+                if tx.send(Ok(News { session, sessions, saves })).is_err() {
+                    return Ok(());
+                }
+            }
+        }
+        match asked.recv_timeout(LOOK_EVERY) {
+            Ok(other) => {
+                source = other.unwrap_or(source);
+                last = None;
+            }
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => return Ok(()),
+        }
+    }
+}

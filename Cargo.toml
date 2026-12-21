@@ -21,6 +21,8 @@ unsafe_op_in_unsafe_fn = "deny"
 
 [profile.dev]
 debug = "line-tables-only"
+# The screen tests draw thousands of frames.
+opt-level = 1
 
 [profile.release]
 strip = true

@@ -1,0 +1,8 @@
+=== README.md|modified|unknown
+@@ 8 8 Install
+ ## Install
+ 
+-Run `npm install` and then `npm start`.
++Run `pnpm install` and then `pnpm dev`.
+ 
+ The server listens on port 3000.

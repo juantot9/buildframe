@@ -156,7 +156,7 @@ impl Project {
             id: 0,
             kind: StepKind::Uncommitted,
             title: "Changes not committed yet".into(),
-            started: now(),
+            started: 0,
             files,
             answer: None,
             working: false,
