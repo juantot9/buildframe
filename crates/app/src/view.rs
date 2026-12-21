@@ -209,12 +209,15 @@ fn hints(app: &App) -> Vec<(String, String)> {
         ],
         Focus::Overview => vec![hint("Enter", "open"), hint("h l", "Step"), hint("Esc", "back to the code")],
         Focus::Settings => vec![hint("h l", "change"), hint("r", "all defaults"), hint("Esc", "done")],
-        Focus::Menu if matches!(app.picking, Picking::Commits(_, None)) => {
-            vec![hint("Enter", "review it"), hint("Tab", "start a range here"), hint("Esc", "close")]
-        }
-        Focus::Menu if matches!(app.picking, Picking::Commits(..)) => {
-            vec![hint("Enter", "review from ● to here"), hint("Tab", "move the start here"), hint("Esc", "close")]
-        }
+        Focus::Menu if matches!(app.picking, Picking::Commits(..)) => match crate::view_picker::range(app) {
+            None => vec![hint("Enter", "review this commit"), hint("Tab", "start a range here"), hint("Esc", "close")],
+            Some((newest, oldest)) => {
+                let count = oldest - newest + 1;
+                let review =
+                    if count == 1 { "review this commit".into() } else { format!("review these {count} commits") };
+                vec![("Enter".into(), review), hint("Tab", "stop choosing a range"), hint("Esc", "close")]
+            }
+        },
         Focus::Menu if app.picking == Picking::Target => vec![hint("Enter", "send"), hint("Esc", "do not send")],
         Focus::Menu => vec![hint("Enter", "run"), hint("Esc", "close")],
         Focus::Reader if app.session.steps.is_empty() => vec![hint(",", "settings"), hint("?", "everything")],

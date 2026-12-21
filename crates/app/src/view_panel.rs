@@ -39,12 +39,14 @@ pub fn draw(app: &App, t: &Theme, area: Rect, buf: &mut Buffer, hits: &mut Hits)
     let items = panel::items(app);
     if items.is_empty() {
         let text = if app.tab == Tab::Comments {
-            "No comments yet. Press c on a line of code to write one."
+            "No comments yet.\n\nYour comments, and the agent's answers to them, are listed here. To write one, go to a line of code and press c."
         } else {
             "No file matches. Backspace widens the search."
         };
-        for (at, part) in crate::text::wrap(text, area.width as usize - 2).into_iter().enumerate() {
-            put(buf, area.x + 1, area.y + at as u16, end, &[(part, t.quiet())]);
+        let lines = text.split('\n').flat_map(|line| crate::text::wrap(line, area.width as usize - 2));
+        for (at, part) in lines.enumerate() {
+            let style = if at == 0 { t.text() } else { t.quiet() };
+            put(buf, area.x + 1, area.y + at as u16, end, &[(part, style)]);
         }
         return;
     }

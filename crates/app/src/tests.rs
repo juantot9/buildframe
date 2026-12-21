@@ -9,7 +9,7 @@ use buildframe_core::{Place, Session};
 
 const SIZES: [(u16, u16); 4] = [(60, 30), (100, 40), (130, 40), (190, 50)];
 
-fn text(app: &App) -> String {
+pub(crate) fn text(app: &App) -> String {
     let buffer = frame(app);
     let line = |y| (0..buffer.area.width).map(|x| buffer[(x, y)].symbol().to_string()).collect::<String>();
     (0..buffer.area.height).map(line).collect::<Vec<_>>().join("\n")
@@ -432,31 +432,6 @@ fn code_is_coloured_by_language() {
 }
 
 #[test]
-fn comments_on_commits_go_to_the_session_the_person_picks() {
-    use crate::app::Picking;
-    use buildframe_core::{CommentState, SessionInfo};
-    let mut app = sample((100, 40));
-    app.session.harness.clear();
-    let info = |id: &str, open| SessionInfo {
-        id: id.into(),
-        harness: "claude".into(),
-        title: format!("Work in {id}"),
-        last: 0,
-        open,
-    };
-    app.sessions = vec![info("closed", false)];
-    press(&mut app, "s");
-    assert!(app.notice.as_deref().unwrap().starts_with("No session is open"));
-    app.sessions = vec![info("a", true), info("closed", false), info("b", true)];
-    press(&mut app, "s");
-    assert_eq!((app.focus, &app.picking), (Focus::Menu, &Picking::Target));
-    assert!(text(&app).contains("Send to which session?"));
-    press(&mut app, "in b<enter>");
-    assert_eq!(app.session.unsent(), 0);
-    assert!(app.session.comments.values().any(|c| c.state == CommentState::Waiting));
-}
-
-#[test]
 fn a_folder_with_one_file_is_still_a_folder() {
     let mut app = sample((130, 60));
     app.cursor = Place::start(2, 0);
@@ -466,4 +441,14 @@ fn a_folder_with_one_file_is_still_a_folder() {
     app.open(session);
     press(&mut app, "<left><left><left>");
     assert!(text(&app).contains("▸ lonely/place"), "{}", text(&app));
+}
+
+#[test]
+fn the_comments_tab_says_what_to_do_when_it_is_empty() {
+    for size in [(130, 40), (70, 30)] {
+        let mut app = sample(size);
+        app.session.comments.clear();
+        press(&mut app, "v");
+        assert!(text(&app).contains("No comments yet"), "{}", text(&app));
+    }
 }

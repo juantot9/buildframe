@@ -21,10 +21,13 @@ mod samples;
 mod shot;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_commits;
 mod text;
 mod view;
 mod view_overview;
 mod view_panel;
+mod view_picker;
 mod view_reader;
 mod view_windows;
 mod worker;

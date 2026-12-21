@@ -55,7 +55,7 @@ pub const COMMANDS: &[(Command, &str, &str)] = &[
     (Command::UndoMark, "Undo the last reviewed mark", "u"),
     (Command::Follow, "Follow the agent as it works", "f"),
     (Command::Edit, "Open this line in your editor", "e"),
-    (Command::Commits, "Review a commit, or several", "r"),
+    (Command::Commits, "Review a commit, or a range of them", "r"),
     (Command::Quit, "Quit", "q"),
 ];
 
@@ -176,11 +176,11 @@ pub fn open(app: &mut App, picking: Picking) {
     app.menu_at = 0;
 }
 
-/// Says that a range starts, or ends, at the chosen commit. The same commit again takes it back.
+/// Starts a range at the chosen commit, or stops choosing one.
 pub fn start_range(app: &mut App) {
     let Some(Entry::Commit(at)) = entries(app).get(app.menu_at).cloned() else { return };
     if let Picking::Commits(_, from) = &mut app.picking {
-        *from = if *from == Some(at) { None } else { Some(at) };
+        *from = if from.is_some() { None } else { Some(at) };
     }
 }
 

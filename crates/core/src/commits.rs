@@ -2,7 +2,7 @@
 
 use crate::{Author, Error, Project, Result, Session, Step, StepKind};
 
-#[derive(Clone, PartialEq, Debug)]
+#[derive(Clone, PartialEq, Debug, Default)]
 pub struct Commit {
     pub id: String,
     pub title: String,
