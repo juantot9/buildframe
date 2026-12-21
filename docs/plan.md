@@ -40,6 +40,17 @@ Later, each needing its own design: undo a Step or a hunk; stage and commit.
 Adapters are thin: submit text, report turn start and end. Claude Code, Pi and
 OpenCode need a small JavaScript shim, because they load JavaScript.
 
+## CI
+
+CI must stay small and fast. The target is under 5 minutes for a push.
+
+- One workflow. Lint and format run once, on Linux. Tests run once per system: macOS, Linux and Windows. No matrix of tool versions.
+- Cache the Rust build, and cancel older runs of the same branch.
+- Slow checks (real harnesses, large repositories, packaging) run before a release, not on every push.
+- Changes to documents only don't start CI.
+- A test that fails at random is fixed or deleted the same day, never retried until it passes.
+- If a push takes more than 5 minutes, fix that before adding another check.
+
 ## How recording starts
 
 `/buildframe` in a session (`!buildframe` in Codex). A resumed Session

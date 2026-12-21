@@ -9,6 +9,7 @@ it for facts, not as a model to copy.
 - **Two UI files reached 246 KB and 197 KB.** The size budget came too late, so they were frozen and not fixed.
 - **Process grew with the code.** Issue numbers reached WF-322, many with long evidence logs.
 - **A background process** brought locks, sockets, version clashes ("an older build is still running") and most of the Windows work.
+- **CI was slow and often red.** Every push ran the whole check in four jobs (two systems, two Node versions). Of the last 33 runs up to December 2026, 11 passed, 14 failed and 8 were cancelled. Finished runs took 9 to 23 minutes. In the three failures we opened where a job really failed, only one of the four jobs did, which suggests unreliable tests.
 - **Windows came late.** The port touched 178 files and never merged.
 
 ## What the owner disliked in the interface
