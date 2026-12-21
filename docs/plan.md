@@ -6,8 +6,9 @@ One page. Update it when a stage changes; don't open a ticket for every fix.
 
 - [x] Research what users of the four harnesses complain about: `docs/research/harness-review-complaints.md`
 - [ ] Owner tries herdr-reviewr on real work for an hour and notes what helps and what annoys
-- [ ] Shape the main screen with Impeccable, using the research
-- [ ] Build throwaway Rust prototypes with made-up data (directions below). The owner picks one in a real terminal, at split-pane and full width
+- [x] Shape the main screen with Impeccable: `docs/design/main-screen-brief.md`
+- [x] Build a throwaway Rust prototype with made-up data (directions below): `prototypes/main-screen`
+- [ ] The owner picks a layout and a look in a real terminal, at split-pane and full width
 - [ ] Technical spike (questions below)
 
 Directions to prototype, by what the main screen puts first:

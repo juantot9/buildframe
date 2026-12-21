@@ -1,0 +1,34 @@
+=== src/auth/login.ts|modified|agent
+@@ 41 41 handleLogin
+ export async function handleLogin(request: Request): Promise<Response> {
+   const form = await readForm(request);
+   const user = await findUser(form.email);
+-  if (!user) return redirect('/login');
++  if (!user) return redirect('/login?error=unknown-user');
+ 
+   const session = await createSession(user.id);
+-  return redirect('/');
++  return redirect(safeReturnPath(form.returnTo));
+ }
+@@ 78 78 safeReturnPath
++/** Only paths inside this site; anything else goes home. */
++function safeReturnPath(path: string | undefined): string {
++  if (!path || !path.startsWith('/') || path.startsWith('//')) return '/';
++  return path;
++}
++
+ function readForm(request: Request): Promise<LoginForm> {
+   return request.formData().then(parseLoginForm);
+ }
+=== test/login.test.ts|modified|agent
+@@ 12 12 describe('login')
+   it('redirects home without a return path', async () => {
+     const response = await login({ email: 'ana@example.com' });
+     expect(response.headers.get('location')).toBe('/');
+   });
++
++  it('refuses to leave the site', async () => {
++    const response = await login({ email: 'ana@example.com', returnTo: '//evil.example' });
++    expect(response.headers.get('location')).toBe('/');
++  });
+ });

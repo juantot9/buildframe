@@ -1,0 +1,135 @@
+=== src/api/limiter.ts|added|agent
+@@ 0 1 new file
++import { clock } from '../shared/clock';
++
++export interface Limit {
++  /** Requests allowed inside one window. */
++  readonly requests: number;
++  readonly windowMs: number;
++}
++
++interface Bucket {
++  tokens: number;
++  refilledAt: number;
++}
++
++/**
++ * A token bucket per caller. It refills steadily, so a caller who waits half
++ * a window gets half of the requests back.
++ */
++export class Limiter {
++  readonly #buckets = new Map<string, Bucket>();
++
++  constructor(private readonly limit: Limit) {}
++
++  take(caller: string): { allowed: boolean; retryAfterMs: number } {
++    const now = clock.now();
++    const bucket = this.#buckets.get(caller) ?? { tokens: this.limit.requests, refilledAt: now };
++    const elapsed = now - bucket.refilledAt;
++    const refill = (elapsed / this.limit.windowMs) * this.limit.requests;
++    const tokens = Math.min(this.limit.requests, bucket.tokens + refill);
++
++    if (tokens < 1) {
++      const missing = 1 - tokens;
++      const retryAfterMs = Math.ceil((missing / this.limit.requests) * this.limit.windowMs);
++      this.#buckets.set(caller, { tokens, refilledAt: now });
++      return { allowed: false, retryAfterMs };
++    }
++
++    this.#buckets.set(caller, { tokens: tokens - 1, refilledAt: now });
++    return { allowed: true, retryAfterMs: 0 };
++  }
++}
+=== src/api/router.ts|modified|agent
+@@ 3 3 imports
+ import { json, notFound } from './responses';
+ import { requireSession } from '../auth/session';
++import { Limiter } from './limiter';
++import { tooManyRequests } from './responses';
+ 
+ const routes = new Map<string, Handler>();
++const limiter = new Limiter({ requests: 60, windowMs: 60_000 });
+@@ 27 29 dispatch
+ export async function dispatch(request: Request): Promise<Response> {
+   const session = await requireSession(request);
+   const handler = routes.get(new URL(request.url).pathname);
+   if (!handler) return notFound();
+-  return handler(request, session);
++
++  const verdict = limiter.take(session.userId);
++  if (!verdict.allowed) return tooManyRequests(verdict.retryAfterMs);
++  return handler(request, session);
+ }
+@@ 61 66 register
+ export function register(path: string, handler: Handler): void {
+-  if (routes.has(path)) throw new Error('duplicate route');
++  if (routes.has(path)) throw new Error(`The route ${path} is already registered`);
+   routes.set(path, handler);
+ }
+=== src/api/responses.ts|modified|agent
+@@ 14 14 notFound
+ export function notFound(): Response {
+   return json({ error: 'not-found' }, { status: 404 });
+ }
++
++export function tooManyRequests(retryAfterMs: number): Response {
++  const seconds = Math.ceil(retryAfterMs / 1000);
++  return json({ error: 'too-many-requests', retryAfter: seconds }, { status: 429, headers: { 'retry-after': String(seconds), 'cache-control': 'no-store', 'x-explanation': 'You sent more requests than your plan allows in one minute. Wait and try again.' } });
++}
+=== src/shared/clock.ts|renamed|agent|src/util/time.ts
+@@ 1 1 clock
+-export const time = {
++export const clock = {
+   now: () => Date.now(),
++  /** 日本語 and emoji 🕐 keep their width. */
++  zone: 'Europe/Madrid',
+ };
+=== package.json|modified|shell: pnpm add -D fake-timers
+@@ 22 22 devDependencies
+   "devDependencies": {
++    "fake-timers": "^4.1.0",
+     "typescript": "^5.9.0",
+-    "vitest": "^4.0.0"
++    "vitest": "^4.1.0"
+   }
+=== docs/limits.png|binary|agent
+=== config/limits.json|modified|unknown
+@@ 1 1 
+ {
+-  "requestsPerMinute": 100,
++  "requestsPerMinute": 60,
+   "burst": 10
+ }
+=== test/limiter.test.ts|added|agent
+@@ 0 1 new file
++import { install } from 'fake-timers';
++import { Limiter } from '../src/api/limiter';
++
++describe('Limiter', () => {
++  it('allows the whole window at once', () => {
++    const limiter = new Limiter({ requests: 3, windowMs: 1000 });
++    expect([1, 2, 3].map(() => limiter.take('ana').allowed)).toEqual([true, true, true]);
++    expect(limiter.take('ana').allowed).toBe(false);
++  });
++
++  it('refills with time', () => {
++    const time = install();
++    const limiter = new Limiter({ requests: 2, windowMs: 1000 });
++    limiter.take('ana');
++    limiter.take('ana');
++    time.tick(500);
++    expect(limiter.take('ana').allowed).toBe(true);
++    time.uninstall();
++  });
++});
+=== src/legacy/throttle.ts|deleted|agent
+@@ 1 0 deleted file
+-// Replaced by src/api/limiter.ts
+-let last = 0;
+-
+-export function throttle(ms: number): boolean {
+-  const now = Date.now();
+-  if (now - last < ms) return false;
+-  last = now;
+-  return true;
+-}

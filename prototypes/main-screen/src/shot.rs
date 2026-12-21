@@ -1,0 +1,91 @@
+//! `--shot out.html 100x40 "keys"`: one frame as a page, to look at without a terminal.
+
+use crate::app::App;
+use crate::{input, view};
+use ratatui::buffer::Buffer;
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::layout::Rect;
+use ratatui::style::{Color, Modifier};
+use std::fmt::Write;
+
+/// Single characters, or names in angle brackets: `<tab>`, `<right>`, `<arrive>`.
+pub fn press(app: &mut App, keys: &str) {
+    let mut rest = keys;
+    while let Some(c) = rest.chars().next() {
+        let named = rest.strip_prefix('<').and_then(|r| r.split_once('>'));
+        let code = if let Some((name, after)) = named {
+            rest = after;
+            match name {
+                "tab" => KeyCode::Tab,
+                "esc" => KeyCode::Esc,
+                "enter" => KeyCode::Enter,
+                "up" => KeyCode::Up,
+                "down" => KeyCode::Down,
+                "left" => KeyCode::Left,
+                "right" => KeyCode::Right,
+                "pgdn" => KeyCode::PageDown,
+                "end" => KeyCode::End,
+                "arrive" => {
+                    app.arrive();
+                    continue;
+                }
+                other => panic!("unknown key {other}"),
+            }
+        } else {
+            rest = &rest[c.len_utf8()..];
+            KeyCode::Char(c)
+        };
+        input::key(app, KeyEvent::new(code, KeyModifiers::NONE));
+    }
+}
+
+pub fn frame(app: &App) -> Buffer {
+    let mut buffer = Buffer::empty(Rect::new(0, 0, app.size.0, app.size.1));
+    view::draw(app, &mut buffer);
+    buffer
+}
+
+fn css(color: Color, reset: &str) -> String {
+    match color {
+        Color::Rgb(r, g, b) => format!("#{r:02x}{g:02x}{b:02x}"),
+        Color::Green => "#3fa65a".into(),
+        Color::Red => "#d2544c".into(),
+        Color::Yellow => "#b58a1a".into(),
+        Color::DarkGray => "#7a7a7a".into(),
+        _ => reset.into(),
+    }
+}
+
+pub fn run(args: &[String]) -> std::io::Result<()> {
+    let (w, h) = args[1].split_once('x').expect("size like 100x40");
+    let mut app = App::new((w.parse().unwrap(), h.parse().unwrap()));
+    press(&mut app, args.get(2).map_or("", |s| s));
+    let buffer = frame(&app);
+    let (ground, text) = if app.dark { ("#1b1b1b", "#e6e6e6") } else { ("#ffffff", "#1a1a1a") };
+    let mut html = format!(
+        "<meta charset=utf-8><style>body{{margin:0;background:{ground}}}pre{{margin:0;font:14px/20px Menlo,monospace}}i{{font-style:normal;display:inline-block;height:20px;vertical-align:top;white-space:pre;overflow:hidden}}</style><pre>"
+    );
+    for y in 0..buffer.area.height {
+        let mut x = 0;
+        while x < buffer.area.width {
+            let cell = &buffer[(x, y)];
+            let wide = view::width(cell.symbol()).max(1);
+            let (mut fg, mut bg) = (css(cell.fg, text), css(cell.bg, ground));
+            if cell.modifier.contains(Modifier::REVERSED) {
+                std::mem::swap(&mut fg, &mut bg);
+            }
+            let has = |m| cell.modifier.contains(m);
+            let extra = format!(
+                "{}{}{}",
+                if has(Modifier::BOLD) { "font-weight:700;" } else { "" },
+                if has(Modifier::UNDERLINED) { "text-decoration:underline;" } else { "" },
+                if has(Modifier::DIM) { "opacity:.65;" } else { "" }
+            );
+            let symbol = cell.symbol().replace('&', "&amp;").replace('<', "&lt;");
+            write!(html, "<i style='width:{}px;color:{fg};background:{bg};{extra}'>{symbol}</i>", wide as f32 * 8.43).unwrap();
+            x += wide;
+        }
+        html.push('\n');
+    }
+    std::fs::write(&args[0], html)
+}
