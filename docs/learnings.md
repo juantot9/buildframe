@@ -29,7 +29,7 @@ is too condensed. Too many keys to remember. The look itself.
 
 | Harness | How we get in | Watch out for |
 |---|---|---|
-| Claude Code 2.1.310+ | Plugin module: `prompt.submit`, `turn.start` (has the prompt text), `turn.complete` (has the answer) | Turns with an `agentId` are subagents. `/clear`, `/resume` and `/branch` end the session. A submit resolves only once its turn starts. |
+| Claude Code 2.1.310+ | Plugin module: `prompt.submit`, `turn.start` (has the prompt text), `turn.complete` (has the answer) | Turns with an `agentId` are subagents. `/clear`, `/resume` and `/branch` end the session. A submit resolves only once its turn starts. `$.process.open` (seen in 2.1.354) keeps a child's two pipes open. |
 | Pi 0.80.6+ | Extension events: `input`, `agent_start`, `tool_call`, `agent_settled` | Switching, forking or moving in the session tree ends the connection. |
 | Codex 0.170.0+ | A second client on its own app-server; events carry turn IDs | No custom slash commands. `--no-daemon`, `--profile` or `-c` make it unreachable. Enter during our turn joins it. |
 | OpenCode 2.3+ | Server plugin with a real `/buildframe` command and message IDs we choose | Turn ends are reported per session, not per message. Prompts join a running turn by default. |

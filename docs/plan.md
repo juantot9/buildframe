@@ -9,17 +9,10 @@ One page. Update it when a stage changes; don't open a ticket for every fix.
 - [x] Shape the main screen with Impeccable: `docs/design/main-screen-brief.md`
 - [x] Build a throwaway Rust prototype with made-up data and three rounds: `prototypes/main-screen`
 - [ ] The owner approves round 3 in a real terminal, at split-pane and full width (the screen and the default theme are chosen)
-- [ ] Technical spike (questions below)
+- [x] Technical spike, except Windows: `docs/research/spike-bridge.md`
+- [ ] Build and run the spike on Windows and Linux
 
-No product code before the owner picks a direction and the spike has answers.
-
-## Spike questions
-
-1. Can the Claude Code plugin talk to `bframe bridge`? The old plugin could not keep a child's stdin and stdout open, so it polled a local HTTP helper. Try short `bframe` calls that wait for work, so we need no server.
-2. Does a Message reach the agent in under 100 ms through SQLite, with several processes writing?
-3. Does each harness keep its session ID after resume? Claude Code documents that it does unless forked. Check Pi, Codex and OpenCode.
-4. Can we take a picture of the working tree at each turn's start and end fast enough on a 5,000-file repository?
-5. Does it all build and run on Windows?
+No product code before the owner approves round 3.
 
 ## Stages
 
@@ -46,6 +39,10 @@ lasting Reviewed marks, Comments that are never lost, and no required multiplexe
 - **core**: Sessions, Steps, storage (SQLite) and Git.
 - **bridge**: what Adapters use, as JSON lines over stdin and stdout.
 - **app**: the terminal interface. It never touches Git or the database directly.
+
+Every process opens the same SQLite file. Pictures of the working tree are Git
+trees in our own folder, taken at each turn's start and end and around shell
+commands. The repository is only read.
 
 Adapters are thin: submit text, report turn start and end. Claude Code, Pi and
 OpenCode need a small JavaScript shim, because they load JavaScript.
