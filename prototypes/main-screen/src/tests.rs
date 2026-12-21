@@ -1,11 +1,12 @@
-//! The rules the prototype must hold, checked across every layout, look and width.
+//! The rules the prototype must hold, checked across widths and settings.
 
-use crate::app::{App, LAYOUTS, Layout};
+use crate::app::{App, Focus};
+use crate::config::{SETTINGS, Setting};
 use crate::doc::Row;
 use crate::model::Place;
 use crate::shot::{frame, press};
 
-const SIZES: [(u16, u16); 4] = [(60, 30), (100, 40), (130, 40), (180, 50)];
+const SIZES: [(u16, u16); 4] = [(60, 30), (100, 40), (130, 40), (190, 50)];
 
 fn text(app: &App) -> String {
     let buffer = frame(app);
@@ -18,115 +19,175 @@ fn screen_row(app: &App) -> i32 {
     App::row_of(&rows, app.cursor) as i32 - app.top(&rows)
 }
 
-#[test]
-fn every_layout_look_and_state_draws_at_every_width() {
+fn set(app: &mut App, setting: Setting, option: &str) {
+    while !app.config.is(setting, option) {
+        app.config.turn(setting, 1);
+    }
+}
+
+fn each_option(mut check: impl FnMut(&mut App, &str)) {
     for size in SIZES.into_iter().chain([(20, 8), (40, 12)]) {
-        for layout in "12345".chars() {
-            for look in "6789".chars() {
-                for state in ["", "=", "==", "==="] {
-                    let mut app = App::new(size);
-                    press(&mut app, &format!("{state}{layout}{look}"));
-                    text(&app);
-                    press(&mut app, " <tab><down><enter>?limit<enter>c hello<esc>m<left><left><left>");
-                    text(&app);
-                    press(&mut app, "-0<esc><tab><down><down>");
-                    text(&app);
-                }
+        for row in SETTINGS {
+            for option in row.options {
+                let mut app = App::new(size);
+                set(&mut app, row.setting, option);
+                app.show_start();
+                check(&mut app, &format!("{:?} = {option} at {size:?}", row.setting));
             }
         }
     }
 }
 
 #[test]
+fn every_option_and_window_draws_at_every_width() {
+    each_option(|app, _| {
+        for state in 0..4 {
+            for keys in [" ", "<tab><down><enter>", "<tab>limit", "<esc><esc>", "v<down>", "<esc>o<down><right>", "<esc>,<down>", "<esc>?limit", "<enter>c hello", "<esc>m<left><left><left>", "<tab><down><down><enter><esc>", "-"] {
+                press(app, keys);
+                text(app);
+            }
+            app.focus = Focus::Reader;
+            app.leave_panel();
+            if state < 3 {
+                press(app, "=");
+            }
+        }
+    });
+}
+
+#[test]
 fn space_reaches_every_change_once_and_in_order() {
-    for size in SIZES {
-        for layout in "1235".chars() {
+    let options = [(Setting::Page, "whole Step"), (Setting::Page, "one file at a time"), (Setting::Diff, "side by side"), (Setting::Comments, "below the line")];
+    for (setting, option) in options {
+        for size in [(60, 30), (130, 40)] {
             let mut app = App::new(size);
-            press(&mut app, &layout.to_string());
-            app.map = false;
+            set(&mut app, setting, option);
             app.cursor = Place::default();
             app.show_start();
             let mut seen = vec![Place { line: 0, ..app.cursor }];
-            for _ in 0..5000 {
+            while app.notice.as_deref() != Some("That was the last change.") {
                 press(&mut app, " ");
-                if app.notice.as_deref() == Some("That was the last change.") {
-                    break;
-                }
                 let here = Place { line: 0, ..app.cursor };
                 if *seen.last().unwrap() != here {
                     seen.push(here);
                 }
+                assert!(seen.len() < 1000);
             }
             let all: usize = app.session.steps.iter().flat_map(|s| &s.files).map(|f| f.changes.len().max(1)).sum();
-            assert_eq!(seen.len(), all, "layout {layout} at {size:?}");
+            assert_eq!(seen.len(), all, "{option} at {size:?}");
         }
     }
 }
 
 #[test]
 fn live_changes_never_move_the_line_being_read() {
-    for layout in LAYOUTS {
-        let mut app = App::new((100, 30));
-        press(&mut app, "=");
-        app.layout = layout;
-        app.map = false;
-        press(&mut app, "<down><down><down><down>");
-        let (cursor, before) = (app.cursor, text(&app).lines().skip(4).take(20).map(String::from).collect::<Vec<_>>());
-        press(&mut app, "<arrive><arrive>");
-        assert_eq!(app.cursor, cursor);
-        assert_eq!(text(&app).lines().skip(4).take(20).collect::<Vec<_>>(), before, "{layout:?}");
-        assert_eq!(app.unseen, 2);
-    }
+    let mut app = App::new((100, 30));
+    press(&mut app, "=<down><down><down><down>");
+    let reading = |app: &App| {
+        let g = app.geometry().reader;
+        let buffer = frame(app);
+        (g.y..g.bottom()).map(|y| (g.x..g.right()).map(|x| buffer[(x, y)].symbol().to_string()).collect::<String>()).collect::<Vec<_>>()
+    };
+    let (cursor, before) = (app.cursor, reading(&app));
+    press(&mut app, "<arrive><arrive>");
+    assert_eq!(app.cursor, cursor);
+    assert_eq!(reading(&app), before);
+    assert_eq!(app.unseen, 2);
 }
 
 #[test]
-fn commenting_and_answers_keep_the_line_on_its_row() {
+fn commenting_keeps_the_line_on_its_row_and_lists_the_comment() {
     let mut app = App::new((100, 40));
-    press(&mut app, "2<down><down><down>");
-    let row = screen_row(&app);
-    press(&mut app, "cWhy?");
+    press(&mut app, "]<down><down><down>");
+    let (row, place) = (screen_row(&app), app.cursor);
+    press(&mut app, "cWhy this?");
     assert_eq!(screen_row(&app), row);
-    press(&mut app, "<enter>s");
-    assert_eq!(screen_row(&app), row);
-    assert_eq!(app.session.comments[&app.cursor].text, "Why?");
+    press(&mut app, "<enter>");
+    assert_eq!(app.session.comments[&place].text, "Why this?");
+    press(&mut app, "<right><left><left>v");
+    assert!(text(&app).contains("Why this?"));
+    let at = crate::panel::items(&app).iter().position(|i| *i == crate::panel::Item::Comment(place)).unwrap();
+    app.panel_at = at;
+    press(&mut app, "<enter>");
+    assert_eq!(app.cursor, place);
 }
 
 #[test]
-fn changing_layout_keeps_the_line() {
-    for size in SIZES {
-        let mut app = App::new(size);
-        press(&mut app, "2]<down><down><down><down><down>");
-        let place = app.cursor;
-        for layout in "13452".chars() {
-            press(&mut app, &layout.to_string());
-            assert_eq!(app.cursor, place, "layout {layout}");
-            assert!((0..size.1 as i32).contains(&screen_row(&app)));
+fn changing_any_setting_keeps_the_line_in_view() {
+    each_option(|app, what| {
+        if app.size.1 < 20 {
+            return;
         }
-    }
+        app.config = Default::default();
+        press(app, "]<down><down><down><down><down>");
+        let place = app.cursor;
+        for row in SETTINGS.iter().filter(|r| r.setting != Setting::Show) {
+            app.config.turn(row.setting, 1);
+            app.settle();
+            assert_eq!(app.cursor, place, "{what}");
+            assert!((0..app.geometry().reader.height as i32).contains(&screen_row(app)), "{what}");
+        }
+    });
+}
+
+#[test]
+fn a_folder_or_a_step_is_marked_at_once_and_undone() {
+    let mut app = App::new((130, 40));
+    app.cursor = Place::start(2, 0);
+    press(&mut app, "<tab>");
+    let items = crate::panel::items(&app);
+    app.panel_at = items.iter().position(|i| matches!(i, crate::panel::Item::Folder(..))).unwrap();
+    press(&mut app, " ");
+    assert_eq!(app.session.left_in(2), 50);
+    press(&mut app, "<esc>u");
+    assert_eq!(app.session.left_in(2), 60);
+}
+
+#[test]
+fn many_files_stay_short_in_the_lists() {
+    let mut app = App::new((130, 40));
+    app.cursor = Place::start(2, 0);
+    assert!(crate::panel::items(&app).len() < 25);
+    assert!(crate::overview::rows(&app).len() < 25);
+    press(&mut app, "<tab>billing/mer<enter>");
+    assert_eq!(app.session.steps[2].files[app.cursor.file].path, "src/handlers/billing/merge.ts");
 }
 
 #[test]
 fn what_is_left_hides_reviewed_files_and_ends() {
     let mut app = App::new((100, 40));
-    press(&mut app, "4mmmmmmmmm");
-    assert_eq!(app.layout, Layout::Left);
+    set(&mut app, Setting::Show, "only what is left");
+    press(&mut app, "mmmmmmmmm");
     assert_eq!(app.session.left_in(app.cursor.step), 0);
     assert!(text(&app).contains("Nothing left to review"));
 }
 
 #[test]
 fn a_huge_step_draws_quickly() {
-    let mut app = App::new((180, 50));
-    app.cursor = Place::start(2, 30);
-    app.layout = Layout::Page;
-    let start = std::time::Instant::now();
-    for _ in 0..20 {
-        press(&mut app, "<down>");
-        frame(&app);
+    for option in ["inline", "side by side"] {
+        let mut app = App::new((190, 50));
+        set(&mut app, Setting::Diff, option);
+        app.cursor = Place::start(2, 30);
+        app.show_start();
+        let start = std::time::Instant::now();
+        for _ in 0..20 {
+            press(&mut app, "<down>");
+            frame(&app);
+        }
+        let each = start.elapsed() / 20;
+        println!("huge Step {option}: {each:?} per key and frame, {} rows", app.page().rows().len());
+        assert!(each.as_millis() < 100);
     }
-    let each = start.elapsed() / 20;
-    println!("huge Step, one long page: {each:?} per key and frame, {} rows", app.page().rows().len());
-    assert!(each.as_millis() < 100);
+}
+
+#[test]
+fn a_theme_file_changes_only_what_it_names_and_reports_mistakes() {
+    use crate::looks::{Look, Theme, read_theme};
+    let (theme, problems) = read_theme("from = Airport signs\nbackground = light\nground = #102030\nshiny = #FFFFFF\ntext = red\n");
+    let base = Theme::new(Look::Airport, false, true);
+    assert_eq!(theme.p.ground, ratatui::style::Color::Rgb(0x10, 0x20, 0x30));
+    assert_eq!((theme.p.panel, theme.p.text), (base.p.panel, base.p.text));
+    assert_eq!(problems.len(), 2);
 }
 
 fn luminance(colour: ratatui::style::Color) -> f64 {

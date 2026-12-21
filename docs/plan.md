@@ -5,21 +5,11 @@ One page. Update it when a stage changes; don't open a ticket for every fix.
 ## Now: before stage 1
 
 - [x] Research what users of the four harnesses complain about: `docs/research/harness-review-complaints.md`
-- [ ] Owner tries herdr-reviewr on real work for an hour and notes what helps and what annoys
+- [x] Owner tries herdr-reviewr: helpful, too basic, too many keys
 - [x] Shape the main screen with Impeccable: `docs/design/main-screen-brief.md`
-- [x] Build a throwaway Rust prototype with made-up data (directions below): `prototypes/main-screen`
-- [ ] The owner picks a layout and a look in a real terminal, at split-pane and full width
+- [x] Build a throwaway Rust prototype with made-up data and two rounds: `prototypes/main-screen`
+- [ ] The owner approves the screen, a look and the defaults in a real terminal, at split-pane and full width
 - [ ] Technical spike (questions below)
-
-Directions to prototype, by what the main screen puts first:
-
-1. **Steps**: the timeline leads, the selected Step's code fills the rest.
-2. **Code**: one file fills the screen, lists open on demand.
-3. **One long page**: a whole Step scrolls as one document.
-4. **What's left**: unreviewed code only, with progress.
-5. **Overview**: a Step's size and files, then its code.
-
-Live and comments are modes inside the chosen direction, not directions.
 
 No product code before the owner picks a direction and the spike has answers.
 
@@ -38,6 +28,8 @@ Each stage is used daily before the next one starts.
 1. **Steps and review.** The recorded Session, message by message, including changes made through shell commands; Comments and Answers; Reviewed marks; plain Git changes. Claude Code only. Done when the owner uses it for a full week without going back to the old version.
    - Comments are saved while typing, and changed words are highlighted.
    - A change whose author is unclear says so.
+   - A list of the user's comments, an overview of the whole Session, and files grouped by folder.
+   - Settings that apply at once, including inline or side by side, and themes from a file.
 2. **Coming back.** What changed since I last looked, and search inside the diff.
 3. **Live.** Follow the agent as it edits, and `bframe show`.
 4. **Everywhere.** Pi, Codex and OpenCode; `bframe setup` and `bframe doctor`; Homebrew, install script, WinGet and npm. **First public release.**

@@ -1,10 +1,11 @@
 //! Keys and mouse.
 
-use crate::app::{App, Focus, Item, LAYOUTS, Layout, Sample};
-use crate::looks::LOOKS;
+use crate::app::{App, Focus, Sample, Tab};
+use crate::config::SETTINGS;
 use crate::menu::{self, Command};
 use crate::model::{Comment, CommentState, Place};
 use crate::view::{Hit, Hits};
+use crate::{overview, panel};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 
 pub fn key(app: &mut App, event: KeyEvent) {
@@ -14,152 +15,155 @@ pub fn key(app: &mut App, event: KeyEvent) {
     }
     match app.focus {
         Focus::Writing => writing(app, event),
-        Focus::Menu => in_menu(app, event),
-        Focus::List => in_list(app, event),
-        Focus::Reader if app.layout == Layout::Overview && app.map => in_map(app, event),
-        Focus::Reader => reading(app, event),
+        Focus::Menu => in_menu(app, event.code),
+        Focus::Panel => in_panel(app, event.code),
+        Focus::Settings => in_settings(app, event.code),
+        Focus::Overview => in_overview(app, event.code),
+        Focus::Reader => reading(app, event.code),
     }
 }
 
-/// Keys that only exist in this prototype.
-fn prototype(app: &mut App, code: KeyCode) -> bool {
-    let KeyCode::Char(c) = code else { return false };
-    match c {
-        '1'..='5' => {
-            let at_start = app.cursor == Place::start(app.cursor.step, 0);
-            app.layout = LAYOUTS[c as usize - '1' as usize];
-            app.map = true;
-            app.list_open = false;
-            app.settle();
-            if at_start {
-                app.show_start();
-            }
-            if app.layout == Layout::Overview {
-                app.list_at = app.cursor.file;
-            }
-        }
-        '6'..='9' => app.look = LOOKS[c as usize - '6' as usize],
-        '0' => app.dark = !app.dark,
-        '-' => app.colour = !app.colour,
-        '=' => app.load(match app.sample {
-            Sample::Finished => Sample::Working,
-            Sample::Working => Sample::Closed,
-            Sample::Closed => Sample::Empty,
-            Sample::Empty => Sample::Finished,
-        }),
-        '`' => app.strip = !app.strip,
-        _ => return false,
-    }
-    true
-}
-
-fn shared(app: &mut App, code: KeyCode) -> bool {
-    if prototype(app, code) {
-        return true;
-    }
+fn reading(app: &mut App, code: KeyCode) {
     let command = match code {
-        KeyCode::Char('?' | '/' | ':') => {
-            app.focus = Focus::Menu;
-            app.query.clear();
-            app.menu_at = 0;
-            return true;
-        }
-        KeyCode::Char('q') => Command::Quit,
-        KeyCode::Char('s') => Command::Send,
-        KeyCode::Char('f') => Command::Follow,
-        KeyCode::Right => Command::NextStep,
-        KeyCode::Left => Command::PreviousStep,
-        _ => return false,
-    };
-    menu::run(app, command);
-    true
-}
-
-fn reading(app: &mut App, event: KeyEvent) {
-    if shared(app, event.code) {
-        return;
-    }
-    let command = match event.code {
         KeyCode::Char(' ') => Command::ReadOn,
         KeyCode::Char('n') => Command::NextChange,
         KeyCode::Char('p') => Command::PreviousChange,
         KeyCode::Char(']') => Command::NextFile,
         KeyCode::Char('[') => Command::PreviousFile,
+        KeyCode::Right => Command::NextStep,
+        KeyCode::Left => Command::PreviousStep,
         KeyCode::Char('c') | KeyCode::Enter => Command::Comment,
         KeyCode::Char('x') => Command::DeleteComment,
         KeyCode::Char('m') => Command::Mark,
         KeyCode::Char('u') => Command::UndoMark,
-        KeyCode::Tab => Command::List,
-        KeyCode::Esc => {
-            app.notice = None;
-            if app.layout == Layout::Overview {
-                app.map = true;
-                app.list_at = app.cursor.file;
-            }
-            return;
-        }
-        code => {
-            app.follow = false;
-            match code {
-                KeyCode::Down | KeyCode::Char('j') => app.line(1),
-                KeyCode::Up | KeyCode::Char('k') => app.line(-1),
-                KeyCode::PageDown => app.page_by(true),
-                KeyCode::PageUp => app.page_by(false),
-                KeyCode::Home | KeyCode::Char('g') => app.line(-100_000),
-                KeyCode::End | KeyCode::Char('G') => app.line(100_000),
-                _ => {}
-            }
-            return;
-        }
+        KeyCode::Char('s') => Command::Send,
+        KeyCode::Char('f') => Command::Follow,
+        KeyCode::Char('v') => Command::Comments,
+        KeyCode::Char('o') => Command::Overview,
+        KeyCode::Char('d') => Command::SideBySide,
+        KeyCode::Char(',') => Command::Settings,
+        KeyCode::Char('q') => Command::Quit,
+        KeyCode::Tab => Command::Files,
+        code => return moving(app, code),
     };
     menu::run(app, command);
 }
 
-fn in_map(app: &mut App, event: KeyEvent) {
-    let files = app.session.steps.get(app.cursor.step).map_or(0, |s| s.files.len());
-    match event.code {
-        KeyCode::Down | KeyCode::Char('j') => app.list_at = (app.list_at + 1).min(files.saturating_sub(1)),
-        KeyCode::Up | KeyCode::Char('k') => app.list_at = app.list_at.saturating_sub(1),
-        KeyCode::Enter if files > 0 => app.pick(Item::File(app.cursor.step, app.list_at)),
-        KeyCode::Char(' ') => menu::run(app, Command::ReadOn),
-        KeyCode::Esc if app.geometry().side.is_some() => app.map = false,
-        KeyCode::Tab => app.open_list(),
-        code => {
-            let step = app.cursor.step;
-            shared(app, code);
-            if app.cursor.step != step {
-                app.list_at = app.cursor.file;
+fn moving(app: &mut App, code: KeyCode) {
+    match code {
+        KeyCode::Char('?' | '/' | ':') => {
+            app.focus = Focus::Menu;
+            app.query.clear();
+            app.menu_at = 0;
+            return;
+        }
+        // These three only exist in the prototype.
+        KeyCode::Char('=') => {
+            return app.load(match app.sample {
+                Sample::Finished => Sample::Working,
+                Sample::Working => Sample::Closed,
+                Sample::Closed => Sample::Empty,
+                Sample::Empty => Sample::Finished,
+            });
+        }
+        KeyCode::Char('-') => return app.colour = !app.colour,
+        KeyCode::Char('`') => return app.strip = !app.strip,
+        KeyCode::Down | KeyCode::Char('j') => app.line(1),
+        KeyCode::Up | KeyCode::Char('k') => app.line(-1),
+        KeyCode::PageDown => app.page_by(true),
+        KeyCode::PageUp => app.page_by(false),
+        KeyCode::Home | KeyCode::Char('g') => app.line(-100_000),
+        KeyCode::End | KeyCode::Char('G') => app.line(100_000),
+        KeyCode::Esc => app.notice = None,
+        _ => return,
+    }
+    app.follow = false;
+}
+
+fn step_by(at: usize, code: KeyCode, count: usize) -> Option<usize> {
+    let last = count.saturating_sub(1);
+    Some(match code {
+        KeyCode::Down => (at + 1).min(last),
+        KeyCode::Up => at.saturating_sub(1),
+        KeyCode::PageDown => (at + 10).min(last),
+        KeyCode::PageUp => at.saturating_sub(10),
+        KeyCode::Home => 0,
+        KeyCode::End => last,
+        _ => return None,
+    })
+}
+
+fn in_panel(app: &mut App, code: KeyCode) {
+    let items = panel::items(app);
+    if let Some(at) = step_by(app.panel_at, code, items.len()) {
+        app.panel_at = at;
+        return;
+    }
+    match code {
+        KeyCode::Enter => {
+            if let Some(item) = items.get(app.panel_at) {
+                panel::choose(app, item.clone());
             }
         }
+        KeyCode::Char(' ') if app.filter.is_empty() => {
+            if let Some(item) = items.get(app.panel_at) {
+                panel::mark(app, item);
+            }
+        }
+        KeyCode::Left | KeyCode::Right | KeyCode::BackTab => panel::open(app, if app.tab == Tab::Files { Tab::Comments } else { Tab::Files }),
+        KeyCode::Esc if !app.filter.is_empty() => panel::open(app, Tab::Files),
+        KeyCode::Tab | KeyCode::Esc => app.leave_panel(),
+        KeyCode::Backspace => {
+            app.filter.pop();
+            app.panel_at = first_file(app);
+        }
+        KeyCode::Char(c) if app.tab == Tab::Files => {
+            app.filter.push(c);
+            app.panel_at = first_file(app);
+        }
+        _ => {}
     }
 }
 
-fn in_list(app: &mut App, event: KeyEvent) {
-    let items = app.items();
-    let last = items.len().saturating_sub(1);
-    match event.code {
-        KeyCode::Down | KeyCode::Char('j') => app.list_at = (app.list_at + 1).min(last),
-        KeyCode::Up | KeyCode::Char('k') => app.list_at = app.list_at.saturating_sub(1),
-        KeyCode::PageDown => app.list_at = (app.list_at + 10).min(last),
-        KeyCode::PageUp => app.list_at = app.list_at.saturating_sub(10),
-        KeyCode::Enter | KeyCode::Char(' ') => {
-            if let Some(item) = items.get(app.list_at) {
-                app.follow = false;
-                app.pick(*item);
-            }
-        }
-        KeyCode::Tab | KeyCode::Esc => {
-            app.focus = Focus::Reader;
-            app.list_open = false;
-        }
-        code => {
-            shared(app, code);
-        }
+fn first_file(app: &App) -> usize {
+    let items = panel::items(app);
+    if app.filter.is_empty() { panel::current(app, &items) } else { items.iter().position(|i| matches!(i, panel::Item::File(..))).unwrap_or(0) }
+}
+
+fn in_overview(app: &mut App, code: KeyCode) {
+    let rows = overview::rows(app);
+    if let Some(at) = step_by(app.over_row, code, rows.len()) {
+        app.over_row = at;
+        return;
+    }
+    match code {
+        KeyCode::Right => app.over_step = (app.over_step + 1).min(app.session.steps.len() - 1),
+        KeyCode::Left => app.over_step = app.over_step.saturating_sub(1),
+        KeyCode::Enter | KeyCode::Char(' ') => overview::choose(app),
+        KeyCode::Esc | KeyCode::Char('o' | 'q') | KeyCode::Tab => app.focus = Focus::Reader,
+        KeyCode::Char('?') => moving(app, code),
+        _ => {}
     }
 }
 
-fn in_menu(app: &mut App, event: KeyEvent) {
-    match event.code {
+fn in_settings(app: &mut App, code: KeyCode) {
+    if let Some(at) = step_by(app.settings_at, code, SETTINGS.len()) {
+        app.settings_at = at;
+        return;
+    }
+    let setting = SETTINGS[app.settings_at].setting;
+    match code {
+        KeyCode::Right | KeyCode::Enter | KeyCode::Char(' ') => app.config.turn(setting, 1),
+        KeyCode::Left => app.config.turn(setting, -1),
+        KeyCode::Char('r') => app.config = Default::default(),
+        KeyCode::Esc | KeyCode::Char(',' | 'q') => return app.focus = Focus::Reader,
+        _ => return,
+    }
+    app.settle();
+}
+
+fn in_menu(app: &mut App, code: KeyCode) {
+    match code {
         KeyCode::Esc => app.focus = Focus::Reader,
         KeyCode::Enter => menu::choose(app),
         KeyCode::Down | KeyCode::Tab => app.menu_at = (app.menu_at + 1).min(menu::entries(app).len().saturating_sub(1)),
@@ -177,8 +181,9 @@ fn in_menu(app: &mut App, event: KeyEvent) {
 }
 
 pub fn start_writing(app: &mut App) {
-    let rows = app.page().rows();
-    if !crate::app::has_code(&rows) {
+    let Place { step, file, change, .. } = app.cursor;
+    let code = app.session.steps.get(step).and_then(|s| s.files.get(file)).is_some_and(|f| f.changes.get(change).is_some());
+    if !code {
         app.notice = Some("There is no code here to comment on.".into());
         return;
     }
@@ -233,23 +238,20 @@ fn writing(app: &mut App, event: KeyEvent) {
 }
 
 pub fn mouse(app: &mut App, event: MouseEvent, hits: &Hits) {
-    let over = hits.iter().rev().find(|(r, _)| r.contains((event.column, event.row).into())).map(|(_, h)| *h);
-    let down = match event.kind {
-        MouseEventKind::ScrollDown => 1,
-        MouseEventKind::ScrollUp => -1,
+    let over = hits.iter().rev().find(|(r, _)| r.contains((event.column, event.row).into())).map(|(_, h)| h.clone());
+    let code = match event.kind {
+        MouseEventKind::ScrollDown => KeyCode::Down,
+        MouseEventKind::ScrollUp => KeyCode::Up,
         MouseEventKind::Down(MouseButton::Left) => return click(app, over),
         _ => return,
     };
-    let listing = app.focus == Focus::Menu || app.list_open || matches!(over, Some(Hit::Item(_) | Hit::MapFile(_)));
-    if !listing && app.focus != Focus::Writing {
-        app.follow = false;
-        app.scroll(down * 3);
-    } else if app.focus == Focus::Menu {
-        app.menu_at = app.menu_at.saturating_add_signed(down as isize).min(menu::entries(app).len().saturating_sub(1));
-    } else if app.focus == Focus::List || app.map {
-        app.list_at = app.list_at.saturating_add_signed(down as isize);
-        let last = if app.focus == Focus::List { app.items().len() } else { app.session.steps.get(app.cursor.step).map_or(0, |s| s.files.len()) };
-        app.list_at = app.list_at.min(last.saturating_sub(1));
+    match app.focus {
+        Focus::Writing => {}
+        Focus::Reader => {
+            app.follow = false;
+            app.scroll(if code == KeyCode::Down { 3 } else { -3 });
+        }
+        _ => key(app, KeyEvent::new(code, KeyModifiers::NONE)),
     }
 }
 
@@ -257,24 +259,30 @@ fn click(app: &mut App, over: Option<Hit>) {
     if app.focus == Focus::Writing {
         return;
     }
-    app.follow = false;
+    let floating = app.panel_open || matches!(app.focus, Focus::Menu | Focus::Settings);
     match over {
-        Some(Hit::Line(place, row)) => {
-            app.focus = Focus::Reader;
+        Some(Hit::Line(place, row)) if !floating => {
+            app.leave_panel();
+            app.follow = false;
             app.cursor = place;
             app.screen_row = row;
         }
-        Some(Hit::Item(item)) => app.pick(item),
-        Some(Hit::MapFile(file)) => app.pick(Item::File(app.cursor.step, file)),
+        Some(Hit::Panel(item)) => panel::choose(app, item),
+        Some(Hit::Tab(tab)) => panel::open(app, tab),
         Some(Hit::Entry(at)) => {
             app.menu_at = at;
             menu::choose(app);
         }
-        None => {
-            if matches!(app.focus, Focus::Menu | Focus::List) {
-                app.focus = Focus::Reader;
-                app.list_open = false;
-            }
+        Some(Hit::Setting(at)) => {
+            app.settings_at = at;
+            in_settings(app, KeyCode::Right);
         }
+        Some(Hit::Cell(row, step)) => {
+            app.over_row = row;
+            app.over_step = step.unwrap_or(app.over_step);
+            overview::choose(app);
+        }
+        _ if floating => app.leave_panel(),
+        _ => {}
     }
 }

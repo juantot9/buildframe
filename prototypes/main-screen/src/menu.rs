@@ -1,7 +1,9 @@
 //! The searchable menu: every command with its key, and every file.
 
-use crate::app::{App, Focus};
+use crate::app::{App, Focus, Tab};
+use crate::config::Setting;
 use crate::model::Place;
+use crate::{overview, panel};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Command {
@@ -12,7 +14,11 @@ pub enum Command {
     PreviousFile,
     NextStep,
     PreviousStep,
-    List,
+    Files,
+    Comments,
+    Overview,
+    Settings,
+    SideBySide,
     Comment,
     DeleteComment,
     Send,
@@ -30,7 +36,11 @@ pub const COMMANDS: &[(Command, &str, &str)] = &[
     (Command::PreviousFile, "Previous file", "["),
     (Command::NextStep, "Next Step", "→"),
     (Command::PreviousStep, "Previous Step", "←"),
-    (Command::List, "Steps and files", "Tab"),
+    (Command::Files, "Steps and files: go to one, or type to filter", "Tab"),
+    (Command::Comments, "My comments and their answers", "v"),
+    (Command::Overview, "Overview: everything this session changed", "o"),
+    (Command::Settings, "Settings: views, spacing, themes", ","),
+    (Command::SideBySide, "Switch between inline and side by side", "d"),
     (Command::Comment, "Comment on this line", "c"),
     (Command::DeleteComment, "Delete the unsent comment on this line", "x"),
     (Command::Send, "Send all unsent comments", "s"),
@@ -62,7 +72,7 @@ pub fn entries(app: &App) -> Vec<Entry> {
 }
 
 pub fn run(app: &mut App, command: Command) {
-    let reading = !matches!(command, Command::Follow | Command::Send | Command::List | Command::Quit);
+    let reading = !matches!(command, Command::Follow | Command::Send | Command::Settings | Command::SideBySide | Command::Quit);
     if reading {
         app.follow = false;
     }
@@ -74,7 +84,20 @@ pub fn run(app: &mut App, command: Command) {
         Command::PreviousFile => app.go_file(false),
         Command::NextStep => app.go_step(true),
         Command::PreviousStep => app.go_step(false),
-        Command::List => app.open_list(),
+        Command::Files => panel::open(app, Tab::Files),
+        Command::Comments => panel::open(app, Tab::Comments),
+        Command::Overview => overview::open(app),
+        Command::Settings => app.focus = Focus::Settings,
+        Command::SideBySide => {
+            let split = app.geometry().split;
+            let wanted = if split { "inline" } else { "side by side" };
+            while !app.config.is(Setting::Diff, wanted) {
+                app.config.turn(Setting::Diff, 1);
+            }
+            if app.geometry().split == split {
+                app.notice = Some("This pane is too narrow for side by side.".into());
+            }
+        }
         Command::Comment => crate::input::start_writing(app),
         Command::DeleteComment => crate::input::delete_comment(app),
         Command::Send => app.send(),
@@ -92,7 +115,6 @@ pub fn choose(app: &mut App) {
     match chosen {
         Some(Entry::Command(command, ..)) => run(app, command),
         Some(Entry::File(place, _)) => {
-            app.map = false;
             app.follow = false;
             app.go(place);
         }

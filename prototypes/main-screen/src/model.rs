@@ -13,6 +13,8 @@ pub enum LineKind {
 pub struct Line {
     pub kind: LineKind,
     pub number: usize,
+    /// Its number before the Step. The same as `number` for a removed line.
+    pub old: usize,
     pub text: String,
     /// Characters that changed, when this line replaces another one.
     pub changed: Option<(usize, usize)>,
@@ -65,6 +67,12 @@ impl FileChange {
     pub fn name(&self) -> &str {
         self.path.rsplit('/').next().unwrap_or(&self.path)
     }
+    /// The last two folders: enough to tell files apart without a long path.
+    pub fn folder(&self) -> String {
+        let parts: Vec<&str> = self.path.split('/').collect();
+        let dirs = &parts[..parts.len() - 1];
+        if dirs.is_empty() { "top folder".into() } else { dirs[dirs.len().saturating_sub(2)..].join("/") }
+    }
     pub fn size_words(&self) -> String {
         let (added, removed) = self.size();
         if self.changes.is_empty() { self.status.clone() } else { format!("+{added} −{removed}") }
@@ -85,7 +93,24 @@ pub struct Step {
     pub working: bool,
 }
 
+/// Above this many files a Step is shown by folder.
+pub const MANY: usize = 12;
+
 impl Step {
+    pub fn by_folder(&self) -> bool {
+        self.files.len() > MANY
+    }
+    pub fn folders(&self) -> Vec<(String, Vec<usize>)> {
+        let mut out: Vec<(String, Vec<usize>)> = Vec::new();
+        for (file, f) in self.files.iter().enumerate() {
+            let name = f.folder();
+            match out.iter_mut().find(|(n, _)| *n == name) {
+                Some((_, files)) => files.push(file),
+                None => out.push((name, vec![file])),
+            }
+        }
+        out
+    }
     pub fn size(&self) -> (usize, usize) {
         self.files.iter().map(FileChange::size).fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1))
     }

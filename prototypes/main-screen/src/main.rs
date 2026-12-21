@@ -1,6 +1,7 @@
-//! Throwaway prototype of the main screen: five layouts, four looks, made-up data.
+//! Throwaway prototype of the main screen: made-up data, real keys.
 
 mod app;
+mod config;
 mod doc;
 mod geometry;
 mod highlight;
@@ -8,13 +9,19 @@ mod input;
 mod looks;
 mod menu;
 mod model;
+mod movement;
+mod overview;
+mod panel;
 mod samples;
 mod shot;
 #[cfg(test)]
 mod tests;
+mod text;
 mod view;
-mod view_lists;
+mod view_overview;
+mod view_panel;
 mod view_reader;
+mod view_windows;
 
 use app::App;
 use ratatui::crossterm::event::{self, DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture, Event, KeyEventKind};

@@ -34,6 +34,7 @@ fn parse(text: &str) -> Vec<FileChange> {
                 Some(b'-') => (LineKind::Removed, old),
                 _ => (LineKind::Context, new),
             };
+            let before = old;
             if kind != LineKind::Added {
                 old += 1;
             }
@@ -42,7 +43,7 @@ fn parse(text: &str) -> Vec<FileChange> {
             }
             let text = raw.get(1..).unwrap_or("").to_string();
             let change = files.last_mut().unwrap().changes.last_mut().unwrap();
-            change.lines.push(Line { kind, number, text, changed: None });
+            change.lines.push(Line { kind, number, old: before, text, changed: None });
         }
     }
     for change in files.iter_mut().flat_map(|f| &mut f.changes) {

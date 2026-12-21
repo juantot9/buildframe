@@ -1,8 +1,8 @@
-//! Turns part of the session into rows of a page. Every layout reads the same page.
+//! Turns part of the session into rows of a page.
 
 use crate::highlight::{Token, tokens};
 use crate::model::*;
-use unicode_width::UnicodeWidthChar;
+use crate::text::{breaks, files, wrap};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Scope {
@@ -27,32 +27,52 @@ pub struct Piece {
     pub changed: bool,
 }
 
+/// One row of one line of code.
+#[derive(Clone, Debug)]
+pub struct Code {
+    pub kind: LineKind,
+    pub number: Option<usize>,
+    pub pieces: Vec<Piece>,
+    /// The whole change is new or gone, so a fill would say nothing.
+    pub alone: bool,
+}
+
 #[derive(Clone, Debug)]
 pub enum Body {
     Blank,
     Say(String, Tone),
     FileHead(usize),
-    Contents(usize),
+    /// A file, or a folder of files, with its share of the Step.
+    Share(String, Vec<usize>),
     Label(String),
-    /// `alone`: the whole change is new or gone, so a fill would say nothing.
-    Code { kind: LineKind, number: Option<usize>, pieces: Vec<Piece>, alone: bool },
+    Code(Code),
+    Split(Option<Code>, Option<Code>),
     Note(String, Tone),
-    Folded(usize),
 }
 
 #[derive(Clone, Debug)]
 pub struct Row {
     pub place: Option<Place>,
+    /// Side by side, the old line that shares this row.
+    pub other: Option<Place>,
     /// The first row of its line; the rest are wrapped text or a comment.
     pub starts: bool,
     pub body: Body,
 }
 
-fn row(body: Body) -> Row {
-    Row { place: None, starts: false, body }
+impl Row {
+    fn plain(body: Body) -> Row {
+        Row { place: None, other: None, starts: false, body }
+    }
+    pub fn holds(&self, place: &Place) -> bool {
+        self.place.as_ref() == Some(place) || self.other.as_ref() == Some(place)
+    }
+    pub fn in_change(&self, place: &Place) -> bool {
+        self.place.is_some_and(|p| p.same_change(place))
+    }
 }
 
-/// Columns before the code: marker, line number, sign and gaps.
+/// Columns before the code: line number, sign and gaps.
 pub const GUTTER: usize = 9;
 
 pub struct Page<'a> {
@@ -61,6 +81,11 @@ pub struct Page<'a> {
     pub width: usize,
     /// Comments go in a side margin, so they take no rows here.
     pub margin: bool,
+    pub split: bool,
+    pub roomy: bool,
+    pub wrap: bool,
+    /// The header has no room for the whole message, so the page starts with it.
+    pub title: bool,
     pub writing: Option<Place>,
 }
 
@@ -71,9 +96,7 @@ impl Page<'_> {
             Scope::File(step, file) => (step, Some(file)),
             Scope::Step(step) | Scope::Left(step) => (step, None),
         };
-        let Some(current) = self.session.steps.get(step) else {
-            return rows;
-        };
+        let Some(current) = self.session.steps.get(step) else { return rows };
         if current.files.is_empty() {
             self.no_code(current, &mut rows);
             return rows;
@@ -82,94 +105,144 @@ impl Page<'_> {
             self.file(step, file, &mut rows);
             return rows;
         }
-        if self.scope == Scope::Step(step) {
-            self.opening(step, current, &mut rows);
-        }
-        let mut folded = Vec::new();
+        self.opening(step, current, &mut rows);
+        let mut hidden = 0;
         for file in 0..current.files.len() {
             if matches!(self.scope, Scope::Left(_)) && self.session.is_reviewed(step, file) {
-                folded.push(file);
+                hidden += 1;
                 continue;
             }
-            if !rows.is_empty() {
-                rows.extend([row(Body::Blank), row(Body::Blank)]);
+            rows.push(Row::plain(Body::Blank));
+            if self.roomy {
+                rows.push(Row::plain(Body::Blank));
             }
-            rows.push(row(Body::FileHead(file)));
-            rows.push(row(Body::Blank));
+            rows.push(Row::plain(Body::FileHead(file)));
+            if self.roomy {
+                rows.push(Row::plain(Body::Blank));
+            }
             self.file(step, file, &mut rows);
         }
-        if matches!(self.scope, Scope::Left(_)) {
-            if folded.len() == current.files.len() {
-                rows.push(row(Body::Say("Nothing left to review in this Step.".into(), Tone::Title)));
-                rows.push(row(Body::Say("Space goes to the next change you have not reviewed.".into(), Tone::Quiet)));
-            }
-            if !folded.is_empty() {
-                rows.extend([row(Body::Blank), row(Body::Blank)]);
-                rows.push(row(Body::Say("Reviewed".into(), Tone::Quiet)));
-                rows.extend(folded.into_iter().map(|file| row(Body::Folded(file))));
-            }
+        if hidden > 0 {
+            rows.push(Row::plain(Body::Blank));
+            let text = if hidden == current.files.len() {
+                "Nothing left to review in this Step. Space goes on to the next change.".into()
+            } else {
+                format!("{} hidden, already reviewed.", files(hidden))
+            };
+            rows.push(Row::plain(Body::Say(text, Tone::Quiet)));
         }
         rows
     }
 
     fn no_code(&self, step: &Step, rows: &mut Vec<Row>) {
-        let say = |text: &str, tone| wrap(text, self.width.min(76)).into_iter().map(move |t| row(Body::Say(t, tone)));
+        let mut say = |text: &str, tone| rows.extend(wrap(text, self.width.min(76)).into_iter().map(|t| Row::plain(Body::Say(t, tone))));
         if let Some(answer) = &step.answer {
-            rows.extend(say("You asked from BuildFrame", Tone::Quiet));
-            rows.extend(say(&step.title, Tone::Title));
-            rows.push(row(Body::Blank));
-            rows.extend(say("The agent answered", Tone::Quiet));
-            rows.extend(say(answer, Tone::Text));
-            rows.push(row(Body::Blank));
+            say("You asked from BuildFrame", Tone::Quiet);
+            say(&step.title, Tone::Title);
+            say("", Tone::Text);
+            say("The agent answered", Tone::Quiet);
+            say(answer, Tone::Text);
+            say("", Tone::Text);
         }
-        let ending = if step.working { "The agent is working. No code has changed yet." } else { "No code changed in this Step." };
-        rows.extend(say(ending, Tone::Quiet));
+        say(if step.working { "The agent is working. No code has changed yet." } else { "No code changed in this Step." }, Tone::Quiet);
     }
 
+    /// The Step at a glance: what was asked, how much changed, and where.
     fn opening(&self, step: usize, current: &Step, rows: &mut Vec<Row>) {
-        rows.extend(wrap(&current.title, self.width.min(76)).into_iter().map(|t| row(Body::Say(t, Tone::Title))));
+        let mut say = |text: &str, tone| rows.extend(wrap(text, self.width.saturating_sub(3).min(90)).into_iter().map(|t| Row::plain(Body::Say(t, tone))));
+        if self.title {
+            say(&current.title, Tone::Title);
+        }
         let (added, removed) = current.size();
-        let left = self.session.left_in(step);
-        rows.push(row(Body::Say(
-            format!("{} · {} · +{added} −{removed} · {left} left to review", current.time, files(current.files.len()), ),
-            Tone::Quiet,
-        )));
-        rows.push(row(Body::Blank));
-        let shown = if current.files.len() > 12 { 8 } else { current.files.len() };
-        rows.extend((0..shown).map(|file| row(Body::Contents(file))));
-        if shown < current.files.len() {
-            rows.push(row(Body::Say(format!("and {} more; Tab lists them all", current.files.len() - shown), Tone::Quiet)));
+        let mut facts = vec![current.time.clone(), files(current.files.len()), format!("+{added} −{removed}"), format!("{} left to review", self.session.left_in(step))];
+        for (who, words) in [("shell", "by shell commands"), ("unknown", "by an unknown author")] {
+            let count = current.files.iter().filter(|f| f.author.short() == who).count();
+            if count > 0 {
+                facts.push(format!("{count} {words}"));
+            }
+        }
+        say(&facts.join(" · "), Tone::Quiet);
+        if current.files.len() < 2 {
+            return;
+        }
+        if self.roomy {
+            rows.push(Row::plain(Body::Blank));
+        }
+        if current.by_folder() {
+            rows.extend(current.folders().into_iter().map(|(name, list)| Row::plain(Body::Share(name, list))));
+        } else {
+            rows.extend((0..current.files.len()).map(|f| Row::plain(Body::Share(current.files[f].path.clone(), vec![f]))));
         }
     }
 
     fn file(&self, step: usize, file: usize, rows: &mut Vec<Row>) {
         let Some(current) = self.session.steps[step].files.get(file) else { return };
         if current.changes.is_empty() {
-            let place = Some(Place::start(step, file));
             let text = format!("This is a {} file, so there is no code to show.", current.status);
-            rows.push(Row { place, starts: true, body: Body::Say(text, Tone::Quiet) });
+            rows.push(Row { place: Some(Place::start(step, file)), other: None, starts: true, body: Body::Say(text, Tone::Quiet) });
             return;
         }
         for (index, change) in current.changes.iter().enumerate() {
             if index > 0 {
-                rows.push(row(Body::Blank));
+                rows.push(Row::plain(Body::Blank));
             }
             if !change.label.is_empty() {
-                rows.push(row(Body::Label(change.label.clone())));
+                rows.push(Row::plain(Body::Label(change.label.clone())));
             }
             let alone = change.lines.iter().all(|l| l.kind == change.lines[0].kind);
-            for (at, line) in change.lines.iter().enumerate() {
-                self.line(line, Place { step, file, change: index, line: at }, alone, rows);
+            let place = |line| Place { step, file, change: index, line };
+            // A change that is all new would leave half of the screen empty.
+            if self.split && !alone {
+                for (old, new) in pairs(&change.lines) {
+                    self.pair(change, old, new, place, rows);
+                }
+            } else {
+                for (at, line) in change.lines.iter().enumerate() {
+                    for (n, code) in self.code(line, self.width, alone).into_iter().enumerate() {
+                        rows.push(Row { place: Some(place(at)), other: None, starts: n == 0, body: Body::Code(code) });
+                    }
+                    self.notes(place(at), rows);
+                }
             }
         }
     }
 
-    fn line(&self, line: &Line, place: Place, alone: bool, rows: &mut Vec<Row>) {
+    fn pair(&self, change: &Change, old: Option<usize>, new: Option<usize>, place: impl Fn(usize) -> Place, rows: &mut Vec<Row>) {
+        let half = |at: Option<usize>| at.map_or(vec![], |i| self.code(&change.lines[i], self.width / 2, false));
+        let mut before = half(old);
+        if let (Some(first), Some(at)) = (before.first_mut(), old) {
+            first.number = Some(change.lines[at].old);
+        }
+        let (mut left, mut right) = (before.into_iter(), half(new).into_iter());
+        let main = place(new.or(old).unwrap());
+        let other = old.filter(|_| new.is_some() && old != new).map(&place);
+        let mut starts = true;
+        loop {
+            let (l, r) = (left.next(), right.next());
+            if l.is_none() && r.is_none() {
+                break;
+            }
+            rows.push(Row { place: Some(main), other, starts, body: Body::Split(l, r) });
+            starts = false;
+        }
+        if let Some(other) = other {
+            self.notes(other, rows);
+        }
+        self.notes(main, rows);
+    }
+
+    fn code(&self, line: &Line, width: usize, alone: bool) -> Vec<Code> {
         let classes = tokens(&line.text);
-        let chars: Vec<char> = line.text.chars().collect();
-        let room = self.width.saturating_sub(GUTTER + 1).max(12);
+        let mut chars: Vec<char> = line.text.chars().collect();
+        let room = width.saturating_sub(GUTTER + 1).max(12);
         let indent = chars.iter().take_while(|c| **c == ' ').count().min(room / 3);
-        for (index, (from, to)) in breaks(&chars, room, indent + 2).into_iter().enumerate() {
+        let mut parts = breaks(&chars, room, indent + 2);
+        if !self.wrap && parts.len() > 1 {
+            let end = parts[0].1 - 1;
+            chars[end] = '…';
+            parts = vec![(0, end + 1)];
+        }
+        let part = |(index, (from, to)): (usize, (usize, usize))| {
             let mut pieces: Vec<Piece> = Vec::new();
             if index > 0 {
                 pieces.push(Piece { text: " ".repeat(indent + 2), token: Token::Plain, changed: false });
@@ -182,26 +255,30 @@ impl Page<'_> {
                     _ => pieces.push(Piece { text: chars[at].to_string(), token, changed }),
                 }
             }
-            let body = Body::Code { kind: line.kind, number: (index == 0).then_some(line.number), pieces, alone };
-            rows.push(Row { place: Some(place), starts: index == 0, body });
+            Code { kind: line.kind, number: (index == 0).then_some(line.number), pieces, alone }
+        };
+        parts.into_iter().enumerate().map(part).collect()
+    }
+
+    fn notes(&self, place: Place, rows: &mut Vec<Row>) {
+        if self.margin {
+            return;
         }
-        if !self.margin {
-            let notes = self.note(place, self.width.saturating_sub(GUTTER + 2).min(76));
-            if !notes.is_empty() {
-                rows.push(Row { place: Some(place), starts: false, body: Body::Note(String::new(), Tone::Note) });
-                rows.extend(notes.into_iter().map(|(text, tone)| Row { place: Some(place), starts: false, body: Body::Note(text, tone) }));
-                rows.push(Row { place: Some(place), starts: false, body: Body::Note(String::new(), Tone::Note) });
-            }
+        let notes = self.note(place, self.width.saturating_sub(GUTTER + 3).min(76));
+        if notes.is_empty() {
+            return;
         }
+        let blank = self.roomy.then(|| (String::new(), Tone::Note));
+        let all = blank.clone().into_iter().chain(notes).chain(blank);
+        rows.extend(all.map(|(text, tone)| Row { place: Some(place), other: None, starts: false, body: Body::Note(text, tone) }));
     }
 
     /// A comment as wrapped lines, wherever it is drawn.
     pub fn note(&self, place: Place, width: usize) -> Vec<(String, Tone)> {
         let Some(comment) = self.session.comments.get(&place) else { return vec![] };
         let writing = self.writing == Some(place);
-        let mut out = Vec::new();
         let state = if writing { "✎ Your comment · saved as you type".to_string() } else { format!("{} Your comment · {}", comment.state.glyph(), comment.state.words()) };
-        out.push((state, Tone::Note));
+        let mut out = vec![(state, Tone::Note)];
         let text = if writing { format!("{}▏", comment.text) } else { comment.text.clone() };
         for part in text.split('\n') {
             out.extend(wrap(part, width).into_iter().map(|t| (t, Tone::Text)));
@@ -218,63 +295,23 @@ impl Page<'_> {
     }
 }
 
-/// Where a long line continues: after a space when there is one in the last third.
-fn breaks(chars: &[char], room: usize, hanging: usize) -> Vec<(usize, usize)> {
+/// Old and new lines that share a row, side by side.
+fn pairs(lines: &[Line]) -> Vec<(Option<usize>, Option<usize>)> {
     let mut out = Vec::new();
-    let mut from = 0;
-    loop {
-        let room = if from == 0 { room } else { room - hanging.min(room / 2) };
-        let mut used = 0;
-        let fits = chars[from..].iter().take_while(|c| {
-            used += c.width().unwrap_or(0);
-            used <= room
-        });
-        let end = from + fits.count();
-        if end >= chars.len() || end == from {
-            out.push((from, chars.len()));
-            return out;
-        }
-        let space = (from + (end - from) * 2 / 3..end).rev().find(|i| chars[*i] == ' ');
-        let to = space.map_or(end, |i| i + 1);
-        out.push((from, to));
-        from = to;
-    }
-}
-
-pub fn files(count: usize) -> String {
-    if count == 1 { "1 file".into() } else { format!("{count} files") }
-}
-
-pub fn wrap(text: &str, width: usize) -> Vec<String> {
-    let width = width.max(8);
-    let size = |s: &str| s.chars().map(|c| c.width().unwrap_or(0)).sum::<usize>();
-    let mut out = vec![String::new()];
-    for word in text.split(' ') {
-        let mut word = word.to_string();
-        let last = out.last_mut().unwrap();
-        if !last.is_empty() && size(last) + 1 + size(&word) <= width {
-            last.push(' ');
-            last.push_str(&word);
+    let mut at = 0;
+    while at < lines.len() {
+        if lines[at].kind == LineKind::Context {
+            out.push((Some(at), Some(at)));
+            at += 1;
             continue;
         }
-        if !last.is_empty() {
-            out.push(String::new());
+        let run = |from: usize, kind| lines[from..].iter().take_while(|l| l.kind == kind).count();
+        let removed = run(at, LineKind::Removed);
+        let added = run(at + removed, LineKind::Added);
+        for i in 0..removed.max(added) {
+            out.push(((i < removed).then_some(at + i), (i < added).then_some(at + removed + i)));
         }
-        while size(&word) > width {
-            let (mut used, mut cut) = (0, 0);
-            for (at, c) in word.char_indices() {
-                used += c.width().unwrap_or(0);
-                if used > width {
-                    break;
-                }
-                cut = at + c.len_utf8();
-            }
-            let rest = word.split_off(cut);
-            *out.last_mut().unwrap() = word;
-            out.push(String::new());
-            word = rest;
-        }
-        *out.last_mut().unwrap() = word;
+        at += removed + added;
     }
     out
 }

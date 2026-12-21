@@ -1,4 +1,4 @@
-//! Four looks. A look lends colour, density and one signature detail; it never changes how things work.
+//! The looks. A look lends colour, density and one signature detail; it never changes how things work.
 
 use crate::highlight::Token;
 use ratatui::style::{Color, Modifier, Style};
@@ -11,17 +11,38 @@ pub enum Look {
     Terminal,
 }
 
-pub const LOOKS: [Look; 4] = [Look::Timetable, Look::Edition, Look::Airport, Look::Terminal];
+/// In the order the Theme setting offers them; the last one is the user's own.
+pub const LOOKS: [Look; 4] = [Look::Edition, Look::Timetable, Look::Airport, Look::Terminal];
 
-impl Look {
-    pub fn name(self) -> &'static str {
-        match self {
-            Look::Timetable => "Timetable",
-            Look::Edition => "Annotated edition",
-            Look::Airport => "Airport signs",
-            Look::Terminal => "Your terminal",
+fn named(name: &str) -> Look {
+    match name.trim().to_lowercase().as_str() {
+        "timetable" => Look::Timetable,
+        "airport signs" => Look::Airport,
+        "your terminal" => Look::Terminal,
+        _ => Look::Edition,
+    }
+}
+
+/// A theme file: `from`, `background`, and any roles to replace. Bad lines are reported, not fatal.
+pub fn read_theme(text: &str) -> (Theme, Vec<String>) {
+    let pairs: Vec<(usize, &str, &str)> = text
+        .lines()
+        .enumerate()
+        .filter(|(_, l)| !l.trim().is_empty() && !l.trim_start().starts_with("# ") && l.trim() != "#")
+        .filter_map(|(at, l)| l.split_once('=').map(|(k, v)| (at + 1, k.trim(), v.trim())))
+        .collect();
+    let find = |key: &str| pairs.iter().find(|(_, k, _)| *k == key).map_or("", |(_, _, v)| v);
+    let mut theme = Theme::new(named(find("from")), find("background") != "light", true);
+    let mut problems = Vec::new();
+    for (line, key, value) in pairs.iter().filter(|(_, k, _)| !matches!(*k, "from" | "background")) {
+        let colour = value.strip_prefix('#').filter(|v| v.len() == 6).and_then(|v| u32::from_str_radix(v, 16).ok());
+        match (theme.p.role(key), colour) {
+            (Some(role), Some(colour)) => *role = hex(colour),
+            (None, _) => problems.push(format!("my-theme.txt line {line}: there is no role called {key}")),
+            (_, None) => problems.push(format!("my-theme.txt line {line}: write the colour like #1A2B3C")),
         }
     }
+    (theme, problems)
 }
 
 /// Colours by role. `mark` fills "you are here"; `ink` is the same idea as text.
@@ -47,6 +68,34 @@ pub struct Palette {
     pub string: Color,
     pub number: Color,
     pub call: Color,
+}
+
+impl Palette {
+    fn role(&mut self, name: &str) -> Option<&mut Color> {
+        Some(match name {
+            "ground" => &mut self.ground,
+            "panel" => &mut self.panel,
+            "text" => &mut self.text,
+            "quiet" => &mut self.quiet,
+            "rule" => &mut self.rule,
+            "mark" => &mut self.mark,
+            "on_mark" => &mut self.on_mark,
+            "ink" => &mut self.ink,
+            "here" => &mut self.here,
+            "added" => &mut self.added,
+            "added_word" => &mut self.added_word,
+            "removed" => &mut self.removed,
+            "removed_word" => &mut self.removed_word,
+            "plus" => &mut self.plus,
+            "minus" => &mut self.minus,
+            "note" => &mut self.note,
+            "keyword" => &mut self.keyword,
+            "string" => &mut self.string,
+            "number" => &mut self.number,
+            "call" => &mut self.call,
+            _ => return None,
+        })
+    }
 }
 
 const fn hex(value: u32) -> Color {

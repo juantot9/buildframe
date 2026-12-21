@@ -23,6 +23,21 @@ Approved by the owner on 2026-12-21. The prototype in `prototypes/main-screen` a
 
 **Failure looks like** the old three crowded panes, or a list of keys to memorise.
 
+## Round 1: what the owner said
+
+- Liked Steps the most, but a Step with many files is hard to move through.
+- Loved Space. Liked seeing several small changes on one page, and the facts in Overview.
+- Missing: a place to see their own comments, a general view of everything the session changed, and configuration (inline or side by side, themes and more).
+- On herdr-reviewr: helpful but too basic, with too many options and keys to get the most from it. Being able to personalise it is good.
+- The rule from that: **a strong default, and configuration that is easy and fast.**
+
+## Round 2: one screen, with the layouts as settings
+
+- Steps and files on one side, a whole Step as one page, with its facts and file sizes at the top.
+- More than 12 files are grouped by folder. Typing in the list filters it. Space there marks a file, a folder or a Step as reviewed.
+- `v` lists the user's comments, the ones that need them first. `o` shows every file the session changed, by Step.
+- `,` opens nine settings that apply at once. A dot marks what differs from the default. Themes can come from a small file.
+
 ## Decision
 
-Not made yet.
+Not made yet: the look, the default settings, and whether round 2 is the right screen.

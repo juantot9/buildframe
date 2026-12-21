@@ -1,0 +1,14 @@
+# Start from a theme, then change only what you want.
+# Save this file while the prototype is open to see it change.
+from = Timetable
+background = dark
+
+# Roles: ground panel text quiet rule mark on_mark ink here added added_word
+# removed removed_word plus minus note keyword string number call
+ground = #14161C
+panel = #1D2029
+here = #2A2F3D
+mark = #A6E3A1
+on_mark = #14161C
+ink = #A6E3A1
+note = #F5C2E7

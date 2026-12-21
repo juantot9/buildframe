@@ -53,6 +53,9 @@ or configures the agent.
    more lines.
 5. **Keys are easy to find, follow and use.** There is no fixed limit, but
    nobody should need to memorise a list.
+6. **A strong default, then easy configuration.** It is good with no setup.
+   People review code in different ways, so views, spacing and themes can be
+   changed in seconds, and the change shows at once.
 
 ## Guarantees
 
