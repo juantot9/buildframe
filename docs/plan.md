@@ -4,7 +4,7 @@ One page. Update it when a stage changes; don't open a ticket for every fix.
 
 ## Now: before stage 1
 
-- [ ] Research what users of the four harnesses complain about: `docs/research/harness-review-complaints.md`
+- [x] Research what users of the four harnesses complain about: `docs/research/harness-review-complaints.md`
 - [ ] Shape the main screen with Impeccable, using that research
 - [ ] Build throwaway Rust prototypes, as many directions as the research supports, with made-up data. The owner picks one in a real terminal, at split-pane and full width
 - [ ] Technical spike (questions below)
