@@ -13,14 +13,21 @@ pub fn draw(app: &App, t: &Theme, area: Rect, buf: &mut Buffer, hits: &mut Hits)
     let end = area.right();
     let focused = app.focus == Focus::Panel;
     let count = app.session.comments.len();
-    let tab = |tab: Tab| if app.tab == tab { t.bold().add_modifier(Modifier::UNDERLINED) } else { t.quiet() };
-    if app.filter.is_empty() {
-        let x = put(buf, area.x + 1, area.y, end, &[("Steps and files".into(), tab(Tab::Files))]);
-        put(buf, x, area.y, end, &[("   ".into(), t.quiet()), (if count == 0 { "Comments".into() } else { format!("Comments {count}") }, tab(Tab::Comments))]);
-        hits.push((Rect::new(area.x, area.y, 17, 1), Hit::Tab(Tab::Files)));
+    // The open list is a filled label: strong while the keys go to it, soft while they go to the code.
+    let tab = |tab: Tab| match (app.tab == tab, focused) {
+        (true, true) => t.mark(),
+        (true, false) if t.bare() => t.bold().add_modifier(Modifier::UNDERLINED),
+        (true, false) => t.bold().patch(t.here()),
+        _ => t.quiet(),
+    };
+    if !app.filtering {
+        let x = put(buf, area.x, area.y, end, &[(" Steps ".into(), tab(Tab::Files))]);
+        hits.push((Rect::new(area.x, area.y, x - area.x, 1), Hit::Tab(Tab::Files)));
+        let words = if count == 0 { " Comments ".into() } else { format!(" Comments {count} ") };
+        put(buf, x + 1, area.y, end, &[(words, tab(Tab::Comments))]);
         hits.push((Rect::new(x + 1, area.y, end.saturating_sub(x + 1), 1), Hit::Tab(Tab::Comments)));
     } else {
-        put(buf, area.x + 1, area.y, end, &[("Files with ".into(), t.quiet()), (format!("{}▏", app.filter), t.bold())]);
+        put(buf, area.x, area.y, end, &[(" Find ".into(), t.mark()), (" ".into(), t.quiet()), (format!("{}▏", app.filter), t.bold())]);
     }
     let area = Rect::new(area.x, area.y + 2, area.width, area.height.saturating_sub(2));
     let items = panel::items(app);
@@ -31,7 +38,7 @@ pub fn draw(app: &App, t: &Theme, area: Rect, buf: &mut Buffer, hits: &mut Hits)
         }
         return;
     }
-    let timetable = t.look == Look::Timetable && app.tab == Tab::Files && app.filter.is_empty();
+    let timetable = t.look == Look::Timetable && app.tab == Tab::Files;
     let lines = panel::lines(app, &items, area.width, timetable, roomy(app));
     let current = panel::current(app, &items);
     let shown = if focused { app.panel_at } else { current };

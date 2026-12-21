@@ -5,7 +5,9 @@ use crate::model::{MANY, Place};
 use crate::panel::file_glyph;
 
 pub struct Row {
-    pub name: String,
+    /// The folder's path, or the file's.
+    pub path: String,
+    pub count: usize,
     pub folder: bool,
     pub open: bool,
     /// Every (Step, file) behind this row.
@@ -41,10 +43,10 @@ pub fn rows(app: &App) -> Vec<Row> {
         let open = app.opened.contains(&(SESSION, folder.clone()));
         if group {
             let parts = inside.clone().flat_map(|(.., parts)| parts.clone()).collect();
-            out.push(Row { name: format!("{folder}  {count} files"), folder: true, open, parts });
+            out.push(Row { path: folder.clone(), count, folder: true, open, parts });
         }
         if !group || open {
-            out.extend(inside.map(|(path, _, parts)| Row { name: path.clone(), folder: false, open: group, parts: parts.clone() }));
+            out.extend(inside.map(|(path, _, parts)| Row { path: path.clone(), count: 1, folder: false, open: group, parts: parts.clone() }));
         }
     }
     out
@@ -83,7 +85,7 @@ pub fn choose(app: &mut App) {
     let rows = rows(app);
     let Some(row) = rows.get(app.over_row) else { return };
     if row.folder {
-        let key = (SESSION, row.name.split("  ").next().unwrap().to_string());
+        let key = (SESSION, row.path.clone());
         if !app.opened.remove(&key) {
             app.opened.insert(key);
         }

@@ -3,6 +3,7 @@
 use crate::app::App;
 use crate::looks::Theme;
 use crate::overview::{cell, rows, size};
+use crate::panel::named;
 use crate::text::{fit, wrap};
 use crate::view::{Hit, Hits, bar, facts, put, put_right};
 use ratatui::buffer::Buffer;
@@ -23,7 +24,7 @@ pub fn draw(app: &App, t: &Theme, area: Rect, buf: &mut Buffer, hits: &mut Hits)
     let cells = if area.width >= 110 { 20 } else if area.width >= 80 { 10 } else { 0 };
     let sizes = if area.width >= 64 { 13 } else { 0 };
     let fixed = cells as u16 + sizes + 4;
-    let names = rows.iter().map(|r| crate::text::width(&r.name)).max().unwrap_or(0) + 6;
+    let names = rows.iter().map(|r| crate::text::width(&r.path)).max().unwrap_or(0) + 18;
     let names = names.clamp(24, area.width.saturating_sub(fixed + 12).clamp(24, 64));
     let columns = ((area.width.saturating_sub(fixed + names)) / 4).max(1) as usize;
     let first = total.saturating_sub(columns).min(app.over_step);
@@ -58,8 +59,15 @@ pub fn draw(app: &App, t: &Theme, area: Rect, buf: &mut Buffer, hits: &mut Hits)
             (false, true) => "    ",
             _ => "  ",
         };
-        let name = fit(&row.name, names.saturating_sub(4 + lead.chars().count() as u16), !row.folder);
-        put(buf, area.x + 2, y, grid, &[(lead.into(), t.quiet()), (name, if chosen { t.bold() } else { t.text() })]);
+        let room = names.saturating_sub(4 + lead.chars().count() as u16);
+        let (name, more) = if row.folder {
+            let more = format!("  {} files", row.count);
+            (fit(&row.path, room.saturating_sub(crate::text::width(&more)), true), more)
+        } else {
+            let (name, folder) = named(&row.path, room);
+            (name, if row.open { String::new() } else { folder })
+        };
+        put(buf, area.x + 2, y, grid, &[(lead.into(), t.quiet()), (name, if chosen { t.bold() } else { t.text() }), (more, t.quiet())]);
         for (column, step) in shown.clone().enumerate() {
             let glyph = cell(app, row, step);
             let x = grid + column as u16 * 4;

@@ -8,6 +8,7 @@ use crate::{overview, panel};
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Command {
     ReadOn,
+    ReadBack,
     NextChange,
     PreviousChange,
     NextFile,
@@ -15,6 +16,7 @@ pub enum Command {
     NextStep,
     PreviousStep,
     Files,
+    Find,
     Comments,
     Overview,
     Settings,
@@ -30,13 +32,15 @@ pub enum Command {
 
 pub const COMMANDS: &[(Command, &str, &str)] = &[
     (Command::ReadOn, "Read on: rest of this change, then the next", "Space"),
+    (Command::ReadBack, "Read back: the same way, backwards", "Shift+Space, b"),
     (Command::NextChange, "Next change", "n"),
     (Command::PreviousChange, "Previous change", "p"),
     (Command::NextFile, "Next file", "]"),
     (Command::PreviousFile, "Previous file", "["),
-    (Command::NextStep, "Next Step", "→"),
-    (Command::PreviousStep, "Previous Step", "←"),
-    (Command::Files, "Steps and files: go to one, or type to filter", "Tab"),
+    (Command::NextStep, "Next Step", "→ l"),
+    (Command::PreviousStep, "Previous Step", "← h"),
+    (Command::Files, "Steps and files", "Tab"),
+    (Command::Find, "Find a file in any Step", "/"),
     (Command::Comments, "My comments and their answers", "v"),
     (Command::Overview, "Overview: everything this session changed", "o"),
     (Command::Settings, "Settings: views, spacing, themes", ","),
@@ -78,6 +82,7 @@ pub fn run(app: &mut App, command: Command) {
     }
     match command {
         Command::ReadOn => app.read_on(),
+        Command::ReadBack => app.read_back(),
         Command::NextChange => app.change(true),
         Command::PreviousChange => app.change(false),
         Command::NextFile => app.go_file(true),
@@ -85,6 +90,10 @@ pub fn run(app: &mut App, command: Command) {
         Command::NextStep => app.go_step(true),
         Command::PreviousStep => app.go_step(false),
         Command::Files => panel::open(app, Tab::Files),
+        Command::Find => {
+            panel::open(app, Tab::Files);
+            app.filtering = true;
+        }
         Command::Comments => panel::open(app, Tab::Comments),
         Command::Overview => overview::open(app),
         Command::Settings => app.focus = Focus::Settings,

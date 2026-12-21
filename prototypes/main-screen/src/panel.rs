@@ -76,34 +76,48 @@ pub fn items(app: &App) -> Vec<Item> {
     if app.tab == Tab::Comments {
         return comments(app).into_iter().map(Item::Comment).collect();
     }
+    // Filtering keeps the same shape and the same names; it only leaves things out.
     let words = app.filter.to_lowercase();
+    let filtered = !words.is_empty();
+    // By file name first. Folders count only when no name matches, or when the user types a slash.
+    let holds = |text: &str| words.split(' ').all(|w| text.to_lowercase().contains(w));
+    let by_name = !words.contains('/') && app.session.steps.iter().flat_map(|s| &s.files).any(|f| holds(f.name()));
     let mut out = Vec::new();
     for (step, s) in app.session.steps.iter().enumerate() {
-        if !words.is_empty() {
-            let found: Vec<usize> = (0..s.files.len()).filter(|f| words.split(' ').all(|w| s.files[*f].path.to_lowercase().contains(w))).collect();
-            if !found.is_empty() {
-                out.push(Item::Step(step));
-                out.extend(found.into_iter().map(|f| Item::File(step, f)));
-            }
+        let fits = |f: &usize| holds(if by_name { s.files[*f].name() } else { &s.files[*f].path });
+        if filtered && !(0..s.files.len()).any(|f| fits(&f)) {
             continue;
         }
         out.push(Item::Step(step));
-        if step != app.cursor.step {
+        if step != app.cursor.step && !filtered {
             continue;
         }
         if !s.by_folder() {
-            out.extend((0..s.files.len()).map(|f| Item::File(step, f)));
+            out.extend((0..s.files.len()).filter(fits).map(|f| Item::File(step, f)));
             continue;
         }
-        for (name, list) in s.folders() {
-            let open = list.contains(&app.cursor.file) || app.opened.contains(&(step, name.clone()));
-            out.push(Item::Folder(step, name));
+        for (name, mut list) in s.folders() {
+            let here = step == app.cursor.step && list.contains(&app.cursor.file);
+            let open = filtered || here || app.opened.contains(&(step, name.clone()));
+            list.retain(fits);
+            if !list.is_empty() {
+                out.push(Item::Folder(step, name));
+            }
             if open {
                 out.extend(list.into_iter().map(|f| Item::File(step, f)));
             }
         }
     }
     out
+}
+
+/// How a file is named in every list: its name, then its folder in quiet, cut from the left.
+pub fn named(path: &str, room: u16) -> (String, String) {
+    let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));
+    let name = fit(name, room, false);
+    let left = room.saturating_sub(width(&name) + 2);
+    let folder = if left < 6 || folder.is_empty() { String::new() } else { format!("  {}", fit(folder, left, true)) };
+    (name, folder)
 }
 
 /// The item for where the reader is.
@@ -116,6 +130,7 @@ pub fn current(app: &App, items: &[Item]) -> usize {
 pub fn open(app: &mut App, tab: Tab) {
     app.tab = tab;
     app.filter.clear();
+    app.filtering = false;
     app.focus = Focus::Panel;
     app.panel_open = app.geometry().panel.is_none();
     app.panel_at = current(app, &items(app));
@@ -198,16 +213,20 @@ pub fn lines(app: &App, items: &[Item], room: u16, timetable: bool, roomy: bool)
                 let list = app.session.steps[*step].folders().into_iter().find(|(n, _)| n == name).map_or(vec![], |(_, l)| l);
                 let open = matches!(items.get(at + 1), Some(Item::File(..)));
                 let indent = if timetable { "         " } else { "   " };
-                add(&mut out, vec![(format!("{indent}{} ", if open { "▾" } else { "▸" }), Role::Soft), (name.clone(), Role::Plain)], left_words(app, *step, &list));
+                let count = left_words(app, *step, &list);
+                let name = fit(name, room.saturating_sub(width(indent) + width(&count) + 4), true);
+                add(&mut out, vec![(format!("{indent}{} ", if open { "▾" } else { "▸" }), Role::Soft), (name, Role::Plain)], count);
             }
             Item::File(step, file) => {
                 let s = &app.session.steps[*step];
                 let f = &s.files[*file];
                 let who = if matches!(f.author.short(), "shell" | "unknown") { f.author.short() } else { "" };
-                let deeper = if s.by_folder() && app.filter.is_empty() { 2 } else { 0 };
-                let indent = " ".repeat(if timetable { 9 } else { 3 } + deeper);
-                let name = if app.filter.is_empty() { f.name().to_string() } else { fit(&f.path, room.saturating_sub(width(&indent) + 3), true) };
-                add(&mut out, vec![(format!("{indent}{} ", file_glyph(app, *step, *file)), Role::Soft), (name, Role::Plain)], who.into());
+                let indent = " ".repeat(if timetable { 9 } else { 3 } + if s.by_folder() { 2 } else { 0 });
+                let space = room.saturating_sub(width(&indent) + 3 + if who.is_empty() { 0 } else { width(who) + 2 });
+                let (name, folder) = named(&f.path, space);
+                // Under a folder's own row the folder is already said.
+                let folder = if s.by_folder() { String::new() } else { folder };
+                add(&mut out, vec![(format!("{indent}{} ", file_glyph(app, *step, *file)), Role::Soft), (name, Role::Plain), (folder, Role::Soft)], who.into());
             }
             Item::Comment(place) => {
                 let comment = &app.session.comments[place];
@@ -232,7 +251,9 @@ pub fn lines(app: &App, items: &[Item], room: u16, timetable: bool, roomy: bool)
                 }
                 let f = &app.session.steps[place.step].files[place.file];
                 let number = f.changes.get(place.change).and_then(|c| c.lines.get(place.line)).map_or(0, |l| l.number);
-                add(&mut out, vec![(format!("   {}:{number} · Step {}", f.name(), place.step + 1), Role::Soft)], String::new());
+                let where_to = format!("Step {}", place.step + 1);
+                let (name, folder) = named(&f.path, room.saturating_sub(9 + width(&where_to)));
+                add(&mut out, vec![(format!("   {name}:{number}{folder}"), Role::Soft)], where_to);
             }
         }
     }

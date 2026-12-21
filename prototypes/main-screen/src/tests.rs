@@ -42,7 +42,7 @@ fn each_option(mut check: impl FnMut(&mut App, &str)) {
 fn every_option_and_window_draws_at_every_width() {
     each_option(|app, _| {
         for state in 0..4 {
-            for keys in [" ", "<tab><down><enter>", "<tab>limit", "<esc><esc>", "v<down>", "<esc>o<down><right>", "<esc>,<down>", "<esc>?limit", "<enter>c hello", "<esc>m<left><left><left>", "<tab><down><down><enter><esc>", "-"] {
+            for keys in [" ", "<tab><down><enter>", "/limit", "<esc><esc>", "v<down>", "<esc>o<down><right>", "<esc>,<down>", "<esc>?limit", "<enter>c hello", "<esc>m<left><left><left>", "<tab>jjl<enter><esc>", "vhkl", "<esc>bb", "-"] {
                 press(app, keys);
                 text(app);
             }
@@ -149,8 +149,21 @@ fn many_files_stay_short_in_the_lists() {
     app.cursor = Place::start(2, 0);
     assert!(crate::panel::items(&app).len() < 25);
     assert!(crate::overview::rows(&app).len() < 25);
-    press(&mut app, "<tab>billing/mer<enter>");
+    press(&mut app, "/billing/mer<enter>");
     assert_eq!(app.session.steps[2].files[app.cursor.file].path, "src/handlers/billing/merge.ts");
+}
+
+#[test]
+fn finding_goes_by_name_first_and_by_folder_when_no_name_matches() {
+    let found = |typed: &str| {
+        let mut app = App::new((130, 40));
+        press(&mut app, typed);
+        let paths = crate::panel::items(&app).into_iter().filter_map(|i| if let crate::panel::Item::File(s, f) = i { Some(app.session.steps[s].files[f].path.clone()) } else { None });
+        paths.collect::<Vec<_>>()
+    };
+    assert!(found("/li").iter().all(|p| p.rsplit('/').next().unwrap().contains("li")));
+    assert_eq!(found("/billing").len(), 10);
+    assert_eq!(found("/billing merge"), ["src/handlers/billing/merge.ts"]);
 }
 
 #[test]
@@ -188,6 +201,106 @@ fn a_theme_file_changes_only_what_it_names_and_reports_mistakes() {
     assert_eq!(theme.p.ground, ratatui::style::Color::Rgb(0x10, 0x20, 0x30));
     assert_eq!((theme.p.panel, theme.p.text), (base.p.panel, base.p.text));
     assert_eq!(problems.len(), 2);
+}
+
+#[test]
+fn reading_back_returns_through_the_same_changes() {
+    for (size, option) in [((60, 30), "inline"), ((130, 24), "inline"), ((190, 40), "side by side")] {
+        let mut app = App::new(size);
+        set(&mut app, Setting::Diff, option);
+        app.cursor = Place::start(5, 0);
+        app.show_start();
+        let walk = |app: &mut App, key: &str, end: &str| {
+            let mut seen = vec![Place { line: 0, ..app.cursor }];
+            while app.notice.as_deref() != Some(end) {
+                press(app, key);
+                let here = Place { line: 0, ..app.cursor };
+                if *seen.last().unwrap() != here {
+                    seen.push(here);
+                }
+                assert!(seen.len() < 1000);
+            }
+            seen
+        };
+        let mut there = walk(&mut app, " ", "That was the last change.");
+        let back = walk(&mut app, "<back>", "This is the first change.");
+        there.reverse();
+        assert_eq!(there[..], back[..there.len()], "{option} at {size:?}");
+    }
+}
+
+#[test]
+fn letters_move_like_arrows_everywhere() {
+    for place in ["", "<tab>", "v", "o", ","] {
+        for (letter, arrow) in [("jjj", "<down><down><down>"), ("jjk", "<down><down><up>"), ("hl", "<left><right>"), ("l", "<right>")] {
+            let after = |keys: &str| {
+                let mut app = App::new((130, 40));
+                press(&mut app, place);
+                press(&mut app, keys);
+                text(&app)
+            };
+            assert_eq!(after(letter), after(arrow), "{place} {letter}");
+        }
+    }
+}
+
+#[test]
+fn a_file_has_the_same_name_with_and_without_the_filter() {
+    for step in [2, 5] {
+        let mut app = App::new((130, 60));
+        app.cursor = Place::start(step, 1);
+        press(&mut app, "<tab>");
+        let named = |app: &App| {
+            let items = crate::panel::items(app);
+            let at = items.iter().position(|i| *i == crate::panel::Item::File(step, 1)).unwrap();
+            let lines = crate::panel::lines(app, &items, 36, false, true);
+            lines.iter().find(|l| l.item == Some(at)).unwrap().left.iter().map(|(t, _)| t.clone()).collect::<String>()
+        };
+        let before = named(&app);
+        press(&mut app, if step == 2 { "/create" } else { "/router" });
+        assert_eq!(named(&app), before);
+    }
+}
+
+#[test]
+fn a_glide_ends_where_an_instant_jump_does_and_never_holds_a_key() {
+    let mut app = App::new((130, 30));
+    let before = app.before();
+    press(&mut app, " ");
+    let there = app.cursor;
+    app.glide_from(before);
+    assert!(app.lag().abs() > 1.0);
+    press(&mut app, " ");
+    assert_ne!(app.cursor, there);
+    std::thread::sleep(std::time::Duration::from_millis(130));
+    assert_eq!(app.lag(), 0.0);
+    set(&mut app, Setting::Motion, "instant");
+    let before = app.before();
+    press(&mut app, " ");
+    app.glide_from(before);
+    assert!(app.glide.is_none());
+}
+
+#[test]
+fn terminal_colours_are_read_and_stay_readable() {
+    use crate::colours::{SAMPLE_DARK, SAMPLE_LIGHT, Terminal, contrast, parse};
+    let six: String = (1..=6).map(|n| format!("\x1b]4;{n};rgb:{n}{n}00/8080/ffff\x07")).collect();
+    let reply = format!("\x1b]10;rgb:ffff/ffff/ffff\x1b\\\x1b]11;rgb:1e/1e/2e\x07{six}\x1b[?62;c");
+    assert_eq!(parse(&reply).unwrap().ground, (0x1e, 0x1e, 0x2e));
+    assert!(parse("\x1b[?62;c").is_none());
+    let plain = |text, ground| Terminal { text, ground, six: [(205, 0, 0), (0, 205, 0), (205, 205, 0), (0, 0, 238), (205, 0, 205), (0, 205, 205)] };
+    let rgb = |c| if let ratatui::style::Color::Rgb(r, g, b) = c { (r, g, b) } else { panic!() };
+    for own in [SAMPLE_DARK, SAMPLE_LIGHT, plain((229, 229, 229), (0, 0, 0)), plain((0, 0, 0), (255, 255, 255))] {
+        let p = own.theme().p;
+        for front in [p.text, p.quiet, p.keyword, p.string, p.number, p.call, p.note, p.plus, p.minus] {
+            for back in [own.ground, rgb(p.panel), rgb(p.here), rgb(p.added), rgb(p.removed)] {
+                assert!(contrast(rgb(front), back) >= 4.5, "{front:?} on {back:?}");
+            }
+        }
+        for (front, back) in [(p.text, p.added_word), (p.text, p.removed_word), (p.on_mark, p.mark)] {
+            assert!(contrast(rgb(front), rgb(back)) >= 4.5, "{front:?} on {back:?}");
+        }
+    }
 }
 
 fn luminance(colour: ratatui::style::Color) -> f64 {

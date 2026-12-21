@@ -12,7 +12,7 @@ pub enum Look {
 }
 
 /// In the order the Theme setting offers them; the last one is the user's own.
-pub const LOOKS: [Look; 4] = [Look::Edition, Look::Timetable, Look::Airport, Look::Terminal];
+pub const LOOKS: [Look; 4] = [Look::Terminal, Look::Edition, Look::Timetable, Look::Airport];
 
 fn named(name: &str) -> Look {
     match name.trim().to_lowercase().as_str() {
@@ -203,7 +203,7 @@ impl Theme {
     }
     /// No fills of our own: emphasis must come from bold, underline and reverse.
     pub fn bare(&self) -> bool {
-        self.p.ground == Color::Reset
+        self.p.panel == Color::Reset
     }
     pub fn base(&self) -> Style {
         Style::new().fg(self.p.text).bg(self.p.ground)

@@ -1,10 +1,12 @@
 //! What the user is looking at, and what they can do to it. Moving around lives in movement.rs.
 
+use crate::colours::Terminal;
 use crate::config::{Config, Setting};
 use crate::doc::{Page, Scope};
 use crate::geometry::{Geometry, geometry};
 use crate::looks::{LOOKS, Theme, read_theme};
 use crate::model::*;
+use crate::movement::Glide;
 use crate::samples;
 use crate::text::files;
 use std::collections::HashSet;
@@ -48,6 +50,10 @@ pub struct App {
     pub panel_open: bool,
     pub panel_at: usize,
     pub filter: String,
+    /// Letters go to the filter, not to commands.
+    pub filtering: bool,
+    pub terminal: Option<Terminal>,
+    pub glide: Option<Glide>,
     pub opened: HashSet<(usize, String)>,
     pub over_row: usize,
     pub over_step: usize,
@@ -84,6 +90,9 @@ impl App {
             panel_open: false,
             panel_at: 0,
             filter: String::new(),
+            filtering: false,
+            terminal: None,
+            glide: None,
             opened: HashSet::new(),
             over_row: 0,
             over_step: 0,
@@ -135,6 +144,9 @@ impl App {
 
     pub fn theme(&self) -> Theme {
         let pick = self.config.get(Setting::Theme);
+        if let Some(own) = self.terminal.filter(|_| self.colour && self.config.is(Setting::Theme, "Your terminal")) {
+            return own.theme();
+        }
         let mine = self.mine.filter(|_| pick == LOOKS.len() && self.colour);
         mine.unwrap_or_else(|| Theme::new(LOOKS[pick.min(LOOKS.len() - 1)], self.config.is(Setting::Ground, "dark"), self.colour))
     }
@@ -288,6 +300,12 @@ impl App {
     /// Time passing in the made-up session. True when something changed.
     pub fn tick(&mut self) -> bool {
         let mut changed = self.read_my_theme();
+        if self.glide.is_some() {
+            changed = true;
+            if self.lag().abs() < 0.5 {
+                self.glide = None;
+            }
+        }
         if let Some(at) = self.sent_at {
             let (from, to) = match at.elapsed() {
                 t if t > Duration::from_secs(5) => (CommentState::Working, CommentState::Done),

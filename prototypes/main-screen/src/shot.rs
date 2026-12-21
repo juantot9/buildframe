@@ -1,7 +1,7 @@
 //! `--shot out.html 100x40 "keys"`: one frame as a page, to look at without a terminal.
 
 use crate::app::App;
-use crate::{input, view};
+use crate::{colours, input, view};
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
@@ -25,6 +25,11 @@ pub fn press(app: &mut App, keys: &str) {
                 "right" => KeyCode::Right,
                 "pgdn" => KeyCode::PageDown,
                 "end" => KeyCode::End,
+                "light" => continue,
+                "back" => {
+                    input::key(app, KeyEvent::new(KeyCode::Char(' '), KeyModifiers::SHIFT));
+                    continue;
+                }
                 "pgup" => KeyCode::PageUp,
                 "arrive" => {
                     app.arrive();
@@ -60,9 +65,13 @@ fn css(color: Color, reset: &str) -> String {
 pub fn run(args: &[String]) -> std::io::Result<()> {
     let (w, h) = args[1].split_once('x').expect("size like 100x40");
     let mut app = App::new((w.parse().unwrap(), h.parse().unwrap()));
+    let light = args.get(2).is_some_and(|k| k.starts_with("<light>"));
+    app.terminal = Some(if light { colours::SAMPLE_LIGHT } else { colours::SAMPLE_DARK });
     press(&mut app, args.get(2).map_or("", |s| s));
     let buffer = frame(&app);
-    let (ground, text) = if app.config.is(crate::config::Setting::Ground, "dark") { ("#1b1b1b", "#e6e6e6") } else { ("#ffffff", "#1a1a1a") };
+    let own = app.terminal.unwrap();
+    let web = |c: colours::Rgb| format!("#{:02x}{:02x}{:02x}", c.0, c.1, c.2);
+    let (ground, text) = (web(own.ground), web(own.text));
     let mut html = format!(
         "<meta charset=utf-8><style>body{{margin:0;background:{ground}}}pre{{margin:0;font:14px/20px Menlo,monospace}}i{{font-style:normal;display:inline-block;height:20px;vertical-align:top;white-space:pre;overflow:hidden}}</style><pre>"
     );
@@ -71,7 +80,7 @@ pub fn run(args: &[String]) -> std::io::Result<()> {
         while x < buffer.area.width {
             let cell = &buffer[(x, y)];
             let wide = crate::text::width(cell.symbol()).max(1);
-            let (mut fg, mut bg) = (css(cell.fg, text), css(cell.bg, ground));
+            let (mut fg, mut bg) = (css(cell.fg, &text), css(cell.bg, &ground));
             if cell.modifier.contains(Modifier::REVERSED) {
                 std::mem::swap(&mut fg, &mut bg);
             }

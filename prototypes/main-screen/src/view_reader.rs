@@ -1,11 +1,11 @@
 //! The page of code, and comments beside or below it.
 
-use crate::app::App;
+use crate::app::{App, Focus};
 use crate::doc::{Body, Code, GUTTER, Piece, Row, Tone};
 use crate::geometry::Geometry;
 use crate::looks::{Look, Theme};
 use crate::model::LineKind;
-use crate::panel::{file_glyph, left_words};
+use crate::panel::{file_glyph, left_words, named};
 use crate::text::{fit, width};
 use crate::view::{Hit, Hits, Span, bar, put, put_right};
 use ratatui::buffer::Buffer;
@@ -15,7 +15,7 @@ use ratatui::style::{Modifier, Style};
 pub fn draw(app: &App, t: &Theme, g: &Geometry, buf: &mut Buffer, hits: &mut Hits) {
     let page = app.page();
     let rows = page.rows();
-    let top = app.top(&rows) as usize;
+    let top = (app.top(&rows) + app.lag().round() as i32).clamp(0, app.highest_top(&rows)) as usize;
     let area = g.reader;
     let seen = || rows.iter().enumerate().skip(top).take(area.height as usize);
     let mut start = 0;
@@ -73,6 +73,7 @@ fn draw_row(app: &App, t: &Theme, row: &Row, area: Rect, buf: &mut Buffer) {
     let code = x + GUTTER as u16;
     let step = &app.session.steps[app.cursor.step];
     let on_line = row.holds(&app.cursor);
+    let active = matches!(app.focus, Focus::Reader | Focus::Writing);
     match &row.body {
         Body::Blank => {}
         Body::Say(text, tone) => {
@@ -110,7 +111,8 @@ fn draw_row(app: &App, t: &Theme, row: &Row, area: Rect, buf: &mut Buffer) {
             let (glyph, more) = if folder { ("▸", format!("   {} left", left_words(app, app.cursor.step, list))) } else { (file_glyph(app, app.cursor.step, list[0]), String::new()) };
             let who = if folder { String::new() } else { step.files[list[0]].author.words().map(|_| format!("   {}", step.files[list[0]].author.short())).unwrap_or_default() };
             let room = stop.saturating_sub(x + 6 + width(&more) + width(&who));
-            put(buf, x + 2, y, stop, &[(format!("{glyph} "), t.quiet()), (fit(name, room, true), t.text()), (more, t.quiet()), (who, t.quiet())]);
+            let (name, dir) = if folder { (fit(name, room, true), String::new()) } else { named(name, room) };
+            put(buf, x + 2, y, stop, &[(format!("{glyph} "), t.quiet()), (name, t.text()), (dir, t.quiet()), (more, t.quiet()), (who, t.quiet())]);
         }
         Body::Note(text, tone) => {
             if !t.bare() && code < end {
@@ -118,7 +120,7 @@ fn draw_row(app: &App, t: &Theme, row: &Row, area: Rect, buf: &mut Buffer) {
             }
             put(buf, code, y, end, &[(if t.bare() { "│ " } else { "  " }.into(), t.note()), (text.clone(), tone_style(t, *tone))]);
         }
-        Body::Code(line) => draw_code(t, line, area, on_line, buf),
+        Body::Code(line) => draw_code(t, line, area, (on_line, active), buf),
         Body::Split(old, new) => {
             let half = area.width / 2;
             let left = Rect::new(x, y, half, 1);
@@ -126,14 +128,14 @@ fn draw_row(app: &App, t: &Theme, row: &Row, area: Rect, buf: &mut Buffer) {
             let old_side = row.other == Some(app.cursor) || new.is_none();
             for (line, area, here) in [(old, left, on_line && old_side), (new, right, on_line && !old_side)] {
                 if let Some(line) = line {
-                    draw_code(t, line, area, here, buf);
+                    draw_code(t, line, area, (here, active), buf);
                 }
             }
         }
     }
 }
 
-fn draw_code(t: &Theme, line: &Code, area: Rect, on_line: bool, buf: &mut Buffer) {
+fn draw_code(t: &Theme, line: &Code, area: Rect, (on_line, active): (bool, bool), buf: &mut Buffer) {
     let (x, y, end) = (area.x, area.y, area.right());
     let rest = area.width.saturating_sub(6);
     if on_line && (line.alone || line.kind == LineKind::Context) {
@@ -147,8 +149,14 @@ fn draw_code(t: &Theme, line: &Code, area: Rect, on_line: bool, buf: &mut Buffer
     if let Some(fill) = fill {
         buf.set_style(Rect::new(x + 6, y, if line.alone { rest.min(3) } else { rest }, 1), Style::new().bg(fill));
     }
+    // Only one place on screen wears the filled mark: where the keys go.
+    let number_style = match (on_line, active) {
+        (true, true) => t.mark(),
+        (true, false) => t.bold().patch(t.here()),
+        _ => t.quiet(),
+    };
     let number = line.number.map(|n| format!("{n:>5} ")).unwrap_or_else(|| "      ".into());
-    put(buf, x, y, end, &[(number, if on_line { t.mark() } else { t.quiet() })]);
+    put(buf, x, y, end, &[(number, number_style)]);
     let sign = match line.kind {
         LineKind::Added => ("+", Style::new().fg(t.p.plus)),
         LineKind::Removed => ("−", Style::new().fg(t.p.minus)),

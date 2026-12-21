@@ -175,14 +175,15 @@ fn hints(app: &App) -> Vec<(String, String)> {
     let hint = |key: &str, what: &str| (key.to_string(), what.to_string());
     match app.focus {
         Focus::Writing => vec![hint("Enter", "done"), hint("Alt+Enter", "new line")],
-        Focus::Panel if app.tab == Tab::Comments => vec![hint("Enter", "go to it"), hint("←→", "Steps and files"), hint("Esc", "back")],
-        Focus::Panel => vec![hint("Enter", "open"), hint("Space", "reviewed"), hint("Type", "to filter"), hint("←→", "my comments"), hint("Esc", "back")],
-        Focus::Overview => vec![hint("Enter", "open"), hint("←→", "Step"), hint("Esc", "back")],
-        Focus::Settings => vec![hint("←→", "change"), hint("r", "all defaults"), hint("Esc", "done")],
+        Focus::Panel if app.filtering => vec![hint("Enter", "open"), hint("↑↓", "choose"), hint("Esc", "all files")],
+        Focus::Panel if app.tab == Tab::Comments => vec![hint("Enter", "go to it"), hint("h", "Steps"), hint("Esc", "back to the code"), hint("?", "everything")],
+        Focus::Panel => vec![hint("Enter", "open"), hint("Space", "reviewed"), hint("/", "find"), hint("l", "comments"), hint("Esc", "back to the code"), hint("?", "everything")],
+        Focus::Overview => vec![hint("Enter", "open"), hint("h l", "Step"), hint("Esc", "back to the code")],
+        Focus::Settings => vec![hint("h l", "change"), hint("r", "all defaults"), hint("Esc", "done")],
         Focus::Menu => vec![hint("Enter", "run"), hint("Esc", "close")],
         Focus::Reader if app.session.steps.is_empty() => vec![hint(",", "settings"), hint("?", "everything")],
         Focus::Reader => {
-            let mut out = vec![hint("Space", "read on")];
+            let mut out = vec![hint("Space", "read on"), hint("b", "back")];
             if app.unseen > 0 {
                 out.push(hint("f", "follow the agent"));
             }
@@ -190,7 +191,7 @@ fn hints(app: &App) -> Vec<(String, String)> {
             if app.session.unsent() > 0 {
                 out.push(("s".into(), format!("send {}", app.session.unsent())));
             }
-            out.extend([hint("Tab", "files"), hint("v", "my comments"), hint("o", "overview"), hint("?", "everything")]);
+            out.extend([hint("Tab", "Steps"), hint("v", "comments"), hint("o", "overview"), hint("?", "everything")]);
             out
         }
     }

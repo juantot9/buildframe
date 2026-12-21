@@ -7,8 +7,8 @@ One page. Update it when a stage changes; don't open a ticket for every fix.
 - [x] Research what users of the four harnesses complain about: `docs/research/harness-review-complaints.md`
 - [x] Owner tries herdr-reviewr: helpful, too basic, too many keys
 - [x] Shape the main screen with Impeccable: `docs/design/main-screen-brief.md`
-- [x] Build a throwaway Rust prototype with made-up data and two rounds: `prototypes/main-screen`
-- [ ] The owner approves the screen, a look and the defaults in a real terminal, at split-pane and full width
+- [x] Build a throwaway Rust prototype with made-up data and three rounds: `prototypes/main-screen`
+- [ ] The owner approves round 3 in a real terminal, at split-pane and full width (the screen and the default theme are chosen)
 - [ ] Technical spike (questions below)
 
 No product code before the owner picks a direction and the spike has answers.

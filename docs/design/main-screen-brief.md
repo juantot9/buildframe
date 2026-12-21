@@ -38,6 +38,17 @@ Approved by the owner on 2026-12-21. The prototype in `prototypes/main-screen` a
 - `v` lists the user's comments, the ones that need them first. `o` shows every file the session changed, by Step.
 - `,` opens nine settings that apply at once. A dot marks what differs from the default. Themes can come from a small file.
 
+## Round 3: changes the owner asked for
+
+- The open list is a filled label, Steps or Comments. Only the place where the keys go wears the strong mark; the code's cursor turns soft while a list has the keys.
+- `h` `j` `k` `l` equal the arrows everywhere. So filtering starts with `/`, and typing no longer filters by itself.
+- `Shift+Space`, or `b`, reads back through the same changes.
+- Jumps inside a page glide for 110 ms. A new key never waits. Settings can turn it off.
+- Every list names a file the same way: its name, then its folder in quiet. Filtering keeps the same shape.
+- The default theme is made from the terminal's own colours.
+
 ## Decision
 
-Not made yet: the look, the default settings, and whether round 2 is the right screen.
+- **Screen:** round 2's, with the changes above. The owner: "I really like its potential", and "the rest is pretty good and useful".
+- **Default theme:** the terminal's own colours.
+- **Open:** the owner's check of round 3.

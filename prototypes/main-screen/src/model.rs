@@ -67,11 +67,8 @@ impl FileChange {
     pub fn name(&self) -> &str {
         self.path.rsplit('/').next().unwrap_or(&self.path)
     }
-    /// The last two folders: enough to tell files apart without a long path.
     pub fn folder(&self) -> String {
-        let parts: Vec<&str> = self.path.split('/').collect();
-        let dirs = &parts[..parts.len() - 1];
-        if dirs.is_empty() { "top folder".into() } else { dirs[dirs.len().saturating_sub(2)..].join("/") }
+        self.path.rsplit_once('/').map_or("top folder", |(folder, _)| folder).into()
     }
     pub fn size_words(&self) -> String {
         let (added, removed) = self.size();

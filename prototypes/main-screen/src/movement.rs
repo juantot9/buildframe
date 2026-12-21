@@ -2,7 +2,24 @@
 
 use crate::app::{App, Focus};
 use crate::doc::{Row, Scope};
+use crate::config::Setting;
 use crate::model::Place;
+use std::time::{Duration, Instant};
+
+const GLIDE: Duration = Duration::from_millis(110);
+
+/// The page easing from where it was to where it already is. Only drawing knows about it.
+#[derive(Clone, Copy)]
+pub struct Glide {
+    rows: f64,
+    start: Instant,
+}
+
+/// Where the page was before a key.
+pub struct Before {
+    scope: Scope,
+    top: f64,
+}
 
 impl App {
     fn height(&self) -> i32 {
@@ -12,12 +29,35 @@ impl App {
         let found = rows.iter().position(|r| r.starts && r.holds(&place));
         found.or_else(|| rows.iter().position(|r| r.in_change(&place))).unwrap_or(0)
     }
-    fn highest_top(&self, rows: &[Row]) -> i32 {
+    pub fn highest_top(&self, rows: &[Row]) -> i32 {
         (rows.len() as i32 - self.height()).max(0)
     }
     /// The first visible row.
     pub fn top(&self, rows: &[Row]) -> i32 {
         (Self::row_of(rows, self.cursor) as i32 - self.screen_row).clamp(0, self.highest_top(rows))
+    }
+
+    /// How many rows the drawing still lags behind the real position.
+    pub fn lag(&self) -> f64 {
+        self.glide.map_or(0.0, |g| {
+            let left = 1.0 - (g.start.elapsed().as_secs_f64() / GLIDE.as_secs_f64()).min(1.0);
+            g.rows * left.powi(3)
+        })
+    }
+    pub fn before(&self) -> Before {
+        Before { scope: self.scope(), top: self.top(&self.page().rows()) as f64 + self.lag() }
+    }
+    /// Starts from what is on screen now, so quick keys join into one movement.
+    pub fn glide_from(&mut self, before: Before) {
+        self.glide = None;
+        if before.scope != self.scope() || self.config.is(Setting::Motion, "instant") {
+            return;
+        }
+        let far = self.height() as f64;
+        let rows = (before.top - self.top(&self.page().rows()) as f64).clamp(-far, far);
+        if rows.abs() >= 2.0 {
+            self.glide = Some(Glide { rows, start: Instant::now() });
+        }
     }
 
     /// Opens a page from its beginning when the cursor is near it.
@@ -108,9 +148,9 @@ impl App {
         self.screen_row = row - top.max(lowest).min(keep).max(0);
     }
 
-    pub fn page_by(&mut self, forward: bool) {
+    pub fn page_by(&mut self, forward: bool, share: i32) {
         let rows = self.page().rows();
-        let step = (self.height() - 3).max(1);
+        let step = ((self.height() - 3) / share).max(1);
         let old = Self::row_of(&rows, self.cursor) as i32 - self.top(&rows);
         let top = self.top(&rows) + if forward { step } else { -step };
         let top = top.clamp(0, self.highest_top(&rows));
@@ -137,6 +177,37 @@ impl App {
             }
         }
         self.change(true);
+    }
+
+    /// The way back: the earlier part of this change, then the end of the previous one.
+    pub fn read_back(&mut self) {
+        let rows = self.page().rows();
+        self.cursor_in_view(&rows);
+        let (top, here) = (self.top(&rows), self.cursor);
+        let first = rows.iter().position(|r| r.in_change(&here)).unwrap_or(0) as i32;
+        if first < top {
+            self.up_within(&rows, (top - self.height() + 3).max(first - 2).max(0));
+            return;
+        }
+        let Some(place) = self.session.neighbour(here, false, self.only_left()) else {
+            self.notice = Some("This is the first change.".into());
+            return;
+        };
+        self.go(place);
+        let rows = self.page().rows();
+        let last = rows.iter().rposition(|r| r.in_change(&place)).unwrap_or(0) as i32;
+        let from = last + 2 - self.height();
+        if from > self.top(&rows) && from > Self::row_of(&rows, place) as i32 {
+            self.up_within(&rows, from);
+        }
+    }
+    /// Shows the current change from this row on, with the cursor on its first visible line.
+    fn up_within(&mut self, rows: &[Row], top: i32) {
+        let here = self.cursor;
+        if let Some((index, row)) = rows.iter().enumerate().find(|(i, r)| r.starts && r.in_change(&here) && *i as i32 >= top) {
+            self.cursor = row.place.unwrap();
+            self.screen_row = index as i32 - top;
+        }
     }
 
     pub fn change(&mut self, forward: bool) {
@@ -171,5 +242,6 @@ impl App {
         self.focus = Focus::Reader;
         self.panel_open = false;
         self.filter.clear();
+        self.filtering = false;
     }
 }

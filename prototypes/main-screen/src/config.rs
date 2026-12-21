@@ -9,6 +9,7 @@ pub enum Setting {
     Comments,
     Spacing,
     LongLines,
+    Motion,
     Theme,
     Ground,
 }
@@ -28,18 +29,19 @@ pub const SETTINGS: &[Row] = &[
     Row { setting: Setting::Comments, label: "Comments", options: &["beside when they fit", "below the line"], help: "Beside keeps the code in one piece." },
     Row { setting: Setting::Spacing, label: "Spacing", options: &["roomy", "compact"], help: "Compact fits more on the screen." },
     Row { setting: Setting::LongLines, label: "Long lines", options: &["wrap", "cut"], help: "Cut keeps one row per line of code." },
+    Row { setting: Setting::Motion, label: "Motion", options: &["smooth", "instant"], help: "Smooth glides for a tenth of a second and never delays a key." },
     Row {
         setting: Setting::Theme,
         label: "Theme",
-        options: &["Annotated edition", "Timetable", "Airport signs", "Your terminal", "My theme"],
-        help: "My theme reads my-theme.txt, and follows it as you save it.",
+        options: &["Your terminal", "Annotated edition", "Timetable", "Airport signs", "My theme"],
+        help: "Your terminal uses its colours. My theme reads my-theme.txt.",
     },
     Row { setting: Setting::Ground, label: "Background", options: &["dark", "light"], help: "The real app would follow your terminal." },
 ];
 
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct Config {
-    picks: [usize; 9],
+    picks: [usize; 10],
 }
 
 impl Config {

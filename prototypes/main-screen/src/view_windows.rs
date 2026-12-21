@@ -58,12 +58,16 @@ pub fn menu(app: &App, t: &Theme, buf: &mut Buffer, hits: &mut Hits) {
         if chosen {
             buf.set_style(line, style);
         }
-        let (left, right, path) = match entry {
-            menu::Entry::Command(_, label, key) => (label.to_string(), key.to_string(), false),
-            menu::Entry::File(place, path) => (path.clone(), format!("Step {}", place.step + 1), true),
+        let (right, room) = match entry {
+            menu::Entry::Command(_, _, key) => (key.to_string(), 0),
+            menu::Entry::File(place, _) => (format!("Step {}", place.step + 1), area.width.saturating_sub(12)),
+        };
+        let (left, folder) = match entry {
+            menu::Entry::Command(_, label, _) => (label.to_string(), String::new()),
+            menu::Entry::File(_, path) => crate::panel::named(path, room),
         };
         let stop = put_right(buf, area.right().saturating_sub(1), y, &[(right, soft)]);
-        put(buf, area.x + 1, y, stop, &[(fit(&left, stop.saturating_sub(area.x + 2), path), style)]);
+        put(buf, area.x + 1, y, stop, &[(fit(&left, stop.saturating_sub(area.x + 2), false), style), (folder, soft)]);
         hits.push((line, Hit::Entry(at)));
     }
 }

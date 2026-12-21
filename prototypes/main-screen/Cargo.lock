@@ -93,6 +93,7 @@ dependencies = [
 name = "buildframe-next"
 version = "0.0.0"
 dependencies = [
+ "libc",
  "ratatui",
  "unicode-width",
 ]

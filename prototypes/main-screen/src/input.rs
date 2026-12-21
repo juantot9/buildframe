@@ -15,23 +15,29 @@ pub fn key(app: &mut App, event: KeyEvent) {
     }
     match app.focus {
         Focus::Writing => writing(app, event),
-        Focus::Menu => in_menu(app, event.code),
-        Focus::Panel => in_panel(app, event.code),
+        Focus::Menu => in_menu(app, event),
+        Focus::Panel => in_panel(app, event),
         Focus::Settings => in_settings(app, event.code),
         Focus::Overview => in_overview(app, event.code),
-        Focus::Reader => reading(app, event.code),
+        Focus::Reader => reading(app, event),
     }
 }
 
-fn reading(app: &mut App, code: KeyCode) {
-    let command = match code {
+fn reading(app: &mut App, event: KeyEvent) {
+    let control = event.modifiers.contains(KeyModifiers::CONTROL);
+    let command = match event.code {
+        KeyCode::Char('d') if control => return app.page_by(true, 2),
+        KeyCode::Char('u') if control => return app.page_by(false, 2),
+        KeyCode::Char(' ') if event.modifiers.contains(KeyModifiers::SHIFT) => Command::ReadBack,
+        KeyCode::Char('b') | KeyCode::Backspace => Command::ReadBack,
+        KeyCode::Char('/') => Command::Find,
         KeyCode::Char(' ') => Command::ReadOn,
         KeyCode::Char('n') => Command::NextChange,
         KeyCode::Char('p') => Command::PreviousChange,
         KeyCode::Char(']') => Command::NextFile,
         KeyCode::Char('[') => Command::PreviousFile,
-        KeyCode::Right => Command::NextStep,
-        KeyCode::Left => Command::PreviousStep,
+        KeyCode::Right | KeyCode::Char('l') => Command::NextStep,
+        KeyCode::Left | KeyCode::Char('h') => Command::PreviousStep,
         KeyCode::Char('c') | KeyCode::Enter => Command::Comment,
         KeyCode::Char('x') => Command::DeleteComment,
         KeyCode::Char('m') => Command::Mark,
@@ -51,7 +57,7 @@ fn reading(app: &mut App, code: KeyCode) {
 
 fn moving(app: &mut App, code: KeyCode) {
     match code {
-        KeyCode::Char('?' | '/' | ':') => {
+        KeyCode::Char('?' | ':') => {
             app.focus = Focus::Menu;
             app.query.clear();
             app.menu_at = 0;
@@ -70,8 +76,8 @@ fn moving(app: &mut App, code: KeyCode) {
         KeyCode::Char('`') => return app.strip = !app.strip,
         KeyCode::Down | KeyCode::Char('j') => app.line(1),
         KeyCode::Up | KeyCode::Char('k') => app.line(-1),
-        KeyCode::PageDown => app.page_by(true),
-        KeyCode::PageUp => app.page_by(false),
+        KeyCode::PageDown => app.page_by(true, 1),
+        KeyCode::PageUp => app.page_by(false, 1),
         KeyCode::Home | KeyCode::Char('g') => app.line(-100_000),
         KeyCode::End | KeyCode::Char('G') => app.line(100_000),
         KeyCode::Esc => app.notice = None,
@@ -83,43 +89,60 @@ fn moving(app: &mut App, code: KeyCode) {
 fn step_by(at: usize, code: KeyCode, count: usize) -> Option<usize> {
     let last = count.saturating_sub(1);
     Some(match code {
-        KeyCode::Down => (at + 1).min(last),
-        KeyCode::Up => at.saturating_sub(1),
+        KeyCode::Down | KeyCode::Char('j') => (at + 1).min(last),
+        KeyCode::Up | KeyCode::Char('k') => at.saturating_sub(1),
         KeyCode::PageDown => (at + 10).min(last),
         KeyCode::PageUp => at.saturating_sub(10),
-        KeyCode::Home => 0,
-        KeyCode::End => last,
+        KeyCode::Home | KeyCode::Char('g') => 0,
+        KeyCode::End | KeyCode::Char('G') => last,
         _ => return None,
     })
 }
 
-fn in_panel(app: &mut App, code: KeyCode) {
+fn in_panel(app: &mut App, event: KeyEvent) {
+    let code = event.code;
     let items = panel::items(app);
-    if let Some(at) = step_by(app.panel_at, code, items.len()) {
+    let typed = app.filtering && matches!(code, KeyCode::Char(_));
+    if let Some(at) = step_by(app.panel_at, code, items.len()).filter(|_| !typed) {
         app.panel_at = at;
         return;
     }
+    let item = items.get(app.panel_at);
     match code {
-        KeyCode::Enter => {
-            if let Some(item) = items.get(app.panel_at) {
-                panel::choose(app, item.clone());
-            }
+        KeyCode::Char(c) if typed => {
+            app.filter.push(c);
+            app.panel_at = first_file(app);
         }
-        KeyCode::Char(' ') if app.filter.is_empty() => {
-            if let Some(item) = items.get(app.panel_at) {
-                panel::mark(app, item);
-            }
-        }
-        KeyCode::Left | KeyCode::Right | KeyCode::BackTab => panel::open(app, if app.tab == Tab::Files { Tab::Comments } else { Tab::Files }),
-        KeyCode::Esc if !app.filter.is_empty() => panel::open(app, Tab::Files),
-        KeyCode::Tab | KeyCode::Esc => app.leave_panel(),
-        KeyCode::Backspace => {
+        KeyCode::Backspace if app.filtering => {
             app.filter.pop();
             app.panel_at = first_file(app);
         }
-        KeyCode::Char(c) if app.tab == Tab::Files => {
-            app.filter.push(c);
-            app.panel_at = first_file(app);
+        KeyCode::Esc | KeyCode::Tab if app.filtering => panel::open(app, Tab::Files),
+        KeyCode::Enter => {
+            if let Some(item) = item {
+                panel::choose(app, item.clone());
+            }
+        }
+        KeyCode::Char(' ' | 'm') => {
+            if let Some(item) = item {
+                panel::mark(app, item);
+            }
+        }
+        KeyCode::Left | KeyCode::Char('h') if !app.filtering => panel::open(app, Tab::Files),
+        KeyCode::Right | KeyCode::Char('l') if !app.filtering => panel::open(app, Tab::Comments),
+        KeyCode::Tab | KeyCode::Esc => app.leave_panel(),
+        KeyCode::Char('v') if app.tab == Tab::Comments => app.leave_panel(),
+        // Commands that make sense from here work without going back first.
+        KeyCode::Char('/' | 'v' | 'o' | 's' | 'u' | 'd' | ',' | '?' | 'q') => {
+            let stay = matches!(code, KeyCode::Char('s' | 'u' | 'd'));
+            let at = app.panel_at;
+            reading(app, event);
+            if stay {
+                app.focus = Focus::Panel;
+                app.panel_at = at.min(panel::items(app).len().saturating_sub(1));
+            } else if app.focus != Focus::Panel {
+                app.panel_open = false;
+            }
         }
         _ => {}
     }
@@ -137,8 +160,8 @@ fn in_overview(app: &mut App, code: KeyCode) {
         return;
     }
     match code {
-        KeyCode::Right => app.over_step = (app.over_step + 1).min(app.session.steps.len() - 1),
-        KeyCode::Left => app.over_step = app.over_step.saturating_sub(1),
+        KeyCode::Right | KeyCode::Char('l') => app.over_step = (app.over_step + 1).min(app.session.steps.len() - 1),
+        KeyCode::Left | KeyCode::Char('h') => app.over_step = app.over_step.saturating_sub(1),
         KeyCode::Enter | KeyCode::Char(' ') => overview::choose(app),
         KeyCode::Esc | KeyCode::Char('o' | 'q') | KeyCode::Tab => app.focus = Focus::Reader,
         KeyCode::Char('?') => moving(app, code),
@@ -153,8 +176,8 @@ fn in_settings(app: &mut App, code: KeyCode) {
     }
     let setting = SETTINGS[app.settings_at].setting;
     match code {
-        KeyCode::Right | KeyCode::Enter | KeyCode::Char(' ') => app.config.turn(setting, 1),
-        KeyCode::Left => app.config.turn(setting, -1),
+        KeyCode::Right | KeyCode::Enter | KeyCode::Char(' ' | 'l') => app.config.turn(setting, 1),
+        KeyCode::Left | KeyCode::Char('h') => app.config.turn(setting, -1),
         KeyCode::Char('r') => app.config = Default::default(),
         KeyCode::Esc | KeyCode::Char(',' | 'q') => return app.focus = Focus::Reader,
         _ => return,
@@ -162,7 +185,13 @@ fn in_settings(app: &mut App, code: KeyCode) {
     app.settle();
 }
 
-fn in_menu(app: &mut App, code: KeyCode) {
+fn in_menu(app: &mut App, event: KeyEvent) {
+    // Letters search here, so Ctrl+N and Ctrl+P move without leaving them.
+    let code = match event.code {
+        KeyCode::Char('n') if event.modifiers.contains(KeyModifiers::CONTROL) => KeyCode::Down,
+        KeyCode::Char('p') if event.modifiers.contains(KeyModifiers::CONTROL) => KeyCode::Up,
+        code => code,
+    };
     match code {
         KeyCode::Esc => app.focus = Focus::Reader,
         KeyCode::Enter => menu::choose(app),
