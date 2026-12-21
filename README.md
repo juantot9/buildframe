@@ -32,6 +32,8 @@ Start a new session and run `/buildframe`, or `/buildframe always` to record eve
 
 `bframe --git` shows what Git has not committed, with no agent. In the app, the bottom line shows the useful keys and `?` finds everything.
 
+If Claude Code says BuildFrame is not installed, check that `bframe --version` prints 0.2 or later in a new terminal.
+
 ## Your data
 
 Everything stays on your computer. Sessions are kept in `~/Library/Application Support/bframe` on macOS, `~/.local/state/bframe` on Linux and `%LOCALAPPDATA%\bframe` on Windows. Settings are in `~/.config/bframe`, or `%APPDATA%\bframe` on Windows. `BFRAME_HOME` puts both somewhere else.

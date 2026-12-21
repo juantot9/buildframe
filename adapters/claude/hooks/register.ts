@@ -34,16 +34,42 @@ async function tell($: EngineInterface, message: Record<string, unknown>): Promi
   }
 }
 
+/** A terminal opened before the install does not have its folder on the PATH, so the usual ones are tried too. */
+async function findProgram($: EngineInterface): Promise<{ program?: string; old: boolean }> {
+  const own = await $.env.get('BFRAME_BIN')
+  const unix = await $.env.get('HOME')
+  const windows = await $.env.get('USERPROFILE')
+  const places = own !== undefined ? [own] : ['bframe']
+  if (own === undefined && unix !== undefined) {
+    places.push(`${unix}/.cargo/bin/bframe`, `${unix}/.local/bin/bframe`, '/opt/homebrew/bin/bframe', '/usr/local/bin/bframe')
+  }
+  if (own === undefined && windows !== undefined) places.push(`${windows}\\.cargo\\bin\\bframe.exe`)
+  let old = false
+  for (const program of places) {
+    try {
+      const { stdout } = await $.process.run([program, '--version'], { timeoutMs: 5000 })
+      if (/^bframe \d/.test(stdout)) return { program, old }
+      // The first BuildFrame also had a `bframe`, without a bridge.
+      old = true
+    } catch {
+      // Not in this place.
+    }
+  }
+  return { old }
+}
+
 async function connect($: EngineInterface): Promise<string | undefined> {
   if (child !== undefined) return undefined
-  const program = (await $.env.get('BFRAME_BIN')) ?? 'bframe'
+  const found = await findProgram($)
+  if (found.program === undefined) {
+    return found.old
+      ? 'The BuildFrame on this computer is too old. Update it, then run /buildframe again.'
+      : 'BuildFrame is not installed. bframe was not on the PATH or in the usual folders.'
+  }
   try {
-    // The first BuildFrame also had a `bframe`, without a bridge.
-    const { stdout } = await $.process.run([program, '--version'], { timeoutMs: 5000 })
-    if (!/^bframe \d/.test(stdout)) return 'The BuildFrame on this computer is too old. Update it, then run /buildframe again.'
-    child = (await $.process.open({ argv: [program, 'bridge'] })).token
+    child = (await $.process.open({ argv: [found.program, 'bridge'] })).token
   } catch {
-    return 'BuildFrame is not installed, or bframe is not on your PATH.'
+    return 'BuildFrame could not start.'
   }
   await tell($, { type: 'hello', harness: 'claude', session: await $.session.id(), cwd: await $.session.cwd() })
   void listen($, child)
