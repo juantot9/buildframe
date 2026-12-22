@@ -73,6 +73,7 @@ dependencies = [
  "ratatui",
  "tempfile",
  "unicode-width",
+ "windows-sys",
 ]
 
 [[package]]
