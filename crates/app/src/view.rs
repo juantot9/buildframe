@@ -161,14 +161,7 @@ fn empty(app: &App, t: &Theme, area: &Rect, buf: &mut Buffer) {
         put(buf, 2, 2, area.right(), &[("Reading the session…".into(), t.quiet())]);
         return;
     }
-    let lines = if app.session.cleared > 0 {
-        [
-            ("Every Step is cleared", t.bold()),
-            ("", t.text()),
-            ("The next changes appear here as a new Step.", t.text()),
-            ("Nothing was deleted. Press u to bring the cleared Steps back.", t.quiet()),
-        ]
-    } else if app.session.harness.is_empty() {
+    let lines = if app.session.harness.is_empty() {
         [
             ("Nothing to review yet", t.bold()),
             ("", t.text()),
@@ -209,8 +202,6 @@ fn hints(app: &App) -> Vec<(String, String)> {
         Focus::Panel => vec![
             hint("Enter", "open"),
             hint("Space", "reviewed"),
-            hint("x", "clear"),
-            hint("X", "clear earlier"),
             hint("/", "find"),
             hint("l", "comments"),
             hint("Esc", "back to the code"),
@@ -303,9 +294,6 @@ pub fn facts(app: &App) -> String {
         if count(who) > 0 {
             out.push(format!("{} {words}", count(who)));
         }
-    }
-    if app.session.cleared > 0 {
-        out.insert(1, format!("{} cleared", app.session.cleared));
     }
     out.join(" · ")
 }

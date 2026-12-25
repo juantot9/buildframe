@@ -241,8 +241,6 @@ pub struct Session {
     pub marks: HashMap<(usize, usize), Mark>,
     /// The harness session is running and can take a message.
     pub open: bool,
-    /// How many Steps the person took off the list. They are not in `steps`.
-    pub cleared: usize,
 }
 
 impl Session {

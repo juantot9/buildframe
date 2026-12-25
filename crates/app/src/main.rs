@@ -1,7 +1,6 @@
 //! `bframe`: the screen, and the bridge that adapters start.
 
 mod app;
-mod clear;
 mod colours;
 mod config;
 mod doc;
@@ -24,9 +23,9 @@ mod shot;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
-mod tests_clear;
-#[cfg(test)]
 mod tests_commits;
+#[cfg(test)]
+mod tests_list;
 #[cfg(test)]
 mod tests_memo;
 #[cfg(test)]
@@ -35,6 +34,7 @@ mod tests_typing;
 mod tests_walks;
 mod text;
 mod tint;
+mod tree;
 mod typing;
 mod view;
 mod view_overview;

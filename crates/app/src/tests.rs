@@ -204,6 +204,10 @@ fn a_file_has_the_same_name_with_and_without_the_filter() {
         let mut app = sample((130, 60));
         app.cursor = Place::start(step, 1);
         press(&mut app, "<tab>");
+        if step == 2 {
+            // Its folder is closed until it is opened.
+            press(&mut app, "<enter>");
+        }
         let named = |app: &App| {
             let items = crate::panel::items(app);
             let at = items.iter().position(|i| *i == crate::panel::Item::File(step, 1)).unwrap();

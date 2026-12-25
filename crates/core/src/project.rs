@@ -156,15 +156,11 @@ impl Project {
         let harness =
             self.db.query_row("select harness, tree from sessions where id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?)));
         let (harness, latest): (String, String) = harness?;
-        let cleared = self
-            .db
-            .query_row("select count(*) from steps where session = ?1 and cleared = 1", [id], |r| r.get::<_, i64>(0))?
-            as usize;
         type Found = (i64, String, String, i64, Option<i64>, String, String, Option<String>);
         let found: Vec<Found> = {
             let sql = "select steps.id, kind, title, started, ended, before, after, answer
                        from steps left join messages on messages.id = steps.message
-                       where steps.session = ?1 and cleared = 0 order by steps.id";
+                       where steps.session = ?1 order by steps.id";
             let mut query = self.db.prepare(sql)?;
             let row = |r: &rusqlite::Row| {
                 Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?))
@@ -192,7 +188,7 @@ impl Project {
             }
             steps.push(Step { id: step, kind, title, started, files, answer, working, commit: None });
         }
-        self.finish(Session { id: id.into(), harness, steps, open, cleared, ..Default::default() }, Some(&latest))
+        self.finish(Session { id: id.into(), harness, steps, open, ..Default::default() }, Some(&latest))
     }
 
     /// What Git has not committed, as one Step.

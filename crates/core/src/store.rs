@@ -94,7 +94,7 @@ const CHANGES: &[&str] = &[
     create trigger reviewed_changed after update on reviewed begin update changes set count = count + 1; end;
     create trigger reviewed_gone after delete on reviewed begin update changes set count = count + 1; end;
 ",
-    // Taken off the list by the person. Everything about the Step stays.
+    // From a trial of clearing Steps by hand. Nothing reads it, but databases already have it.
     "
     alter table steps add column cleared integer not null default 0;
 ",

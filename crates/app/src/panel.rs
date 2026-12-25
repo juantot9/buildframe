@@ -2,26 +2,19 @@
 
 use crate::app::{App, Focus, Tab};
 use crate::text::{files, fit, when, width, wrap};
-use buildframe_core::{CommentState, Mark, Place};
+use crate::tree::{self, Node};
+use buildframe_core::{CommentState, Mark, Place, Step, StepKind};
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Item {
-    /// How many Steps are cleared. Choosing it brings them back.
-    Cleared,
+    /// The Steps before the latest, behind one row.
+    Earlier,
     Step(usize),
     Folder(usize, String),
     File(usize, usize),
+    /// The folders of a big Step that did not fit, or did once this was opened.
+    More(usize, usize),
     Comment(Place),
-}
-
-impl Item {
-    /// The Step this row is, or is part of.
-    pub fn step(&self) -> Option<usize> {
-        match self {
-            Item::Step(step) | Item::Folder(step, _) | Item::File(step, _) => Some(*step),
-            Item::Cleared | Item::Comment(_) => None,
-        }
-    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -86,23 +79,40 @@ pub fn comments(app: &App) -> Vec<Place> {
     all
 }
 
+/// The Step with the agent's latest changes. It and what came after it are always listed.
+fn latest(app: &App) -> usize {
+    let steps = &app.session.steps;
+    let agents = |s: &Step| !matches!(s.kind, StepKind::Yours | StepKind::Outside);
+    steps.iter().rposition(agents).unwrap_or(steps.len().saturating_sub(1))
+}
+
+/// Older than the latest and not being read: it waits behind the Earlier row. Commits are read from
+/// the first one on, so none of them is old.
+pub fn is_earlier(app: &App, step: usize) -> bool {
+    !app.is_loose() && step < latest(app) && step != app.cursor.step
+}
+
 pub fn items(app: &App) -> Vec<Item> {
     if app.tab == Tab::Comments {
         return comments(app).into_iter().map(Item::Comment).collect();
     }
-    // Filtering keeps the same shape and the same names; it only leaves things out.
+    // Filtering looks in every Step and opens every folder; the names stay the same.
     let words = app.filter.to_lowercase();
     let filtered = !words.is_empty();
     // By file name first. Folders count only when no name matches, or when the user types a slash.
     let holds = |text: &str| words.split(' ').all(|w| text.to_lowercase().contains(w));
     let by_name = !words.contains('/') && app.session.steps.iter().flat_map(|s| &s.files).any(|f| holds(f.name()));
     let mut out = Vec::new();
-    if app.session.cleared > 0 && !filtered {
-        out.push(Item::Cleared);
+    if !filtered && (0..app.session.steps.len()).any(|s| is_earlier(app, s)) {
+        out.push(Item::Earlier);
     }
     for (step, s) in app.session.steps.iter().enumerate() {
+        if !filtered && !app.earlier_open && is_earlier(app, step) {
+            continue;
+        }
         let fits = |f: &usize| holds(if by_name { s.files[*f].name() } else { &s.files[*f].path });
-        if filtered && !(0..s.files.len()).any(|f| fits(&f)) {
+        let files: Vec<usize> = (0..s.files.len()).filter(fits).collect();
+        if filtered && files.is_empty() {
             continue;
         }
         out.push(Item::Step(step));
@@ -110,24 +120,28 @@ pub fn items(app: &App) -> Vec<Item> {
             continue;
         }
         if !s.by_folder() {
-            out.extend((0..s.files.len()).filter(fits).map(|f| Item::File(step, f)));
+            out.extend(files.into_iter().map(|f| Item::File(step, f)));
             continue;
         }
-        for (name, mut list) in s.folders() {
-            let here = step == app.cursor.step && list.contains(&app.cursor.file);
-            let open = filtered || here || app.opened.contains(&(step, name.clone()));
-            list.retain(fits);
-            if !list.is_empty() {
-                out.push(Item::Folder(step, name));
-            }
-            if open {
-                out.extend(list.into_iter().map(|f| Item::File(step, f)));
-            }
-        }
+        let open = |name: &str| app.opened.contains(&(step, name.to_string()));
+        out.extend(tree::rows(s, &files, &open, filtered).into_iter().map(|node| match node {
+            Node::Folder(name) => Item::Folder(step, name),
+            Node::File(file) => Item::File(step, file),
+            Node::More(count) => Item::More(step, count),
+        }));
     }
     out
 }
 
+/// After the session was read again, the list's cursor stays on what it was on.
+pub fn stay_on(app: &mut App, chosen: Option<Item>) {
+    let items = items(app);
+    let same = chosen.and_then(|c| {
+        let folded = matches!(c, Item::Step(s) if is_earlier(app, s));
+        items.iter().position(|i| *i == c).or_else(|| folded.then_some(0))
+    });
+    app.panel_at = same.unwrap_or_else(|| current(app, &items));
+}
 /// How a file is named in every list: its name, then its folder in quiet, cut from the left.
 pub fn named(path: &str, room: u16) -> (String, String) {
     let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));
@@ -141,8 +155,13 @@ pub fn named(path: &str, room: u16) -> (String, String) {
 pub fn current(app: &App, items: &[Item]) -> usize {
     let Place { step, file, .. } = app.cursor;
     let find = |wanted: Item| items.iter().position(|i| *i == wanted);
+    let path = app.session.steps.get(step).and_then(|s| s.files.get(file)).map_or("", |f| &f.path);
+    let holds = |i: &Item| matches!(i, Item::Folder(s, name) if *s == step && tree::is_under(path, name));
     find(Item::Comment(app.cursor))
         .or_else(|| find(Item::File(step, file)))
+        // Its folder is closed: the deepest one shown stands for it.
+        .or_else(|| items.iter().rposition(holds))
+        .or_else(|| items.iter().position(|i| matches!(i, Item::More(s, _) if *s == step)))
         .or_else(|| find(Item::Step(step)))
         .unwrap_or(0)
 }
@@ -157,18 +176,31 @@ pub fn open(app: &mut App, tab: Tab) {
 }
 
 pub fn choose(app: &mut App, item: Item) {
+    let toggle = |app: &mut App, key: (usize, String)| {
+        if !app.opened.remove(&key) {
+            app.opened.insert(key);
+        }
+    };
     let place = match item {
-        Item::Cleared => return crate::clear::bring_back(app),
-        Item::Step(step) => app.first_left(step),
+        Item::Earlier => {
+            app.earlier_open = !app.earlier_open;
+            return stay_on(app, Some(Item::Earlier));
+        }
+        Item::Folder(step, ref name) => {
+            toggle(app, (step, name.clone()));
+            return stay_on(app, Some(item));
+        }
+        Item::More(step, _) => {
+            toggle(app, (step, String::new()));
+            return stay_on(app, Some(item));
+        }
+        Item::Step(step) => {
+            // The one chosen gets its own place in the list, so the others can fold again.
+            app.earlier_open &= !is_earlier(app, step);
+            app.first_left(step)
+        }
         Item::File(step, file) => Place::start(step, file),
         Item::Comment(place) => place,
-        Item::Folder(step, name) => {
-            let key = (step, name);
-            if !app.opened.remove(&key) {
-                app.opened.insert(key);
-            }
-            return;
-        }
     };
     app.follow = false;
     app.leave_panel();
@@ -184,11 +216,9 @@ pub fn mark(app: &mut App, item: &Item) {
         Item::File(step, file) => app.mark_files(*step, &[*file]),
         Item::Step(step) => app.mark_files(*step, &(0..app.session.steps[*step].files.len()).collect::<Vec<_>>()),
         Item::Folder(step, name) => {
-            let list =
-                app.session.steps[*step].folders().into_iter().find(|(n, _)| n == name).map_or(vec![], |(_, l)| l);
-            app.mark_files(*step, &list);
+            app.mark_files(*step, &tree::under(&app.session.steps[*step], name));
         }
-        Item::Comment(_) | Item::Cleared => {}
+        Item::Comment(_) | Item::Earlier | Item::More(..) => {}
     }
 }
 
@@ -196,16 +226,39 @@ pub fn lines(app: &App, items: &[Item], room: u16, timetable: bool, roomy: bool)
     let mut out: Vec<Line> = Vec::new();
     let blank = |out: &mut Vec<Line>| out.push(Line { item: None, left: vec![], right: String::new() });
     let mut heading = "";
+    // The open folders around a row, the outermost first.
+    let mut inside: Vec<&str> = Vec::new();
+    let start = if timetable { 9 } else { 3 };
     for (at, item) in items.iter().enumerate() {
         let add = |out: &mut Vec<Line>, left: Vec<(String, Role)>, right: String| {
             out.push(Line { item: Some(at), left, right })
         };
         match item {
-            Item::Cleared => {
-                let words = format!("   {} cleared", app.session.cleared);
-                add(&mut out, vec![(words, Role::Soft)], "bring back".into());
+            Item::Earlier => {
+                let old: Vec<i64> = (app.session.steps.iter().enumerate())
+                    .filter(|(s, _)| is_earlier(app, *s))
+                    .map(|(_, s)| s.started)
+                    .collect();
+                let words =
+                    if old.len() == 1 { "1 earlier Step".into() } else { format!("{} earlier Steps", old.len()) };
+                let (from, to) = (when(old[0]), when(old[old.len() - 1]));
+                let span = if from == to { from } else { format!("{from}–{to}") };
+                let span = if width(&words) + width(&span) + 6 > room { String::new() } else { span };
+                let sign = if app.earlier_open { "▾" } else { "▸" };
+                add(&mut out, vec![(format!(" {sign} "), Role::Soft), (words, Role::Plain)], span);
+            }
+            // One line each: they are here to be found again, not read.
+            Item::Step(step) if app.filter.is_empty() && is_earlier(app, *step) => {
+                let s = &app.session.steps[*step];
+                let (added, removed) = s.size();
+                let size = if s.files.is_empty() { String::new() } else { format!("+{added} −{removed}") };
+                let lead = format!("   {} ", stop_glyph(app, *step));
+                let title = s.title.split_whitespace().collect::<Vec<_>>().join(" ");
+                let title = fit(&title, room.saturating_sub(width(&lead) + width(&size) + 2), false);
+                add(&mut out, vec![(lead, Role::Ink), (title, Role::Plain)], size);
             }
             Item::Step(step) => {
+                inside.clear();
                 if at > 0 && roomy {
                     blank(&mut out);
                 }
@@ -238,17 +291,38 @@ pub fn lines(app: &App, items: &[Item], room: u16, timetable: bool, roomy: bool)
                 add(&mut out, vec![(format!("{indent}{meta}"), Role::Facts)], String::new());
             }
             Item::Folder(step, name) => {
-                let list =
-                    app.session.steps[*step].folders().into_iter().find(|(n, _)| n == name).map_or(vec![], |(_, l)| l);
-                let open = matches!(items.get(at + 1), Some(Item::File(..)));
-                let indent = if timetable { "         " } else { "   " };
+                let s = &app.session.steps[*step];
+                let list = tree::under(s, name);
+                inside.retain(|f| tree::is_under(name, f));
+                let indent = " ".repeat(start + inside.len() * 2);
+                let short = inside.last().map_or(name.as_str(), |f| &name[f.len() + 1..]);
+                let open = match items.get(at + 1) {
+                    Some(Item::File(_, f)) => tree::is_under(&s.files[*f].path, name),
+                    Some(Item::Folder(_, next)) => tree::is_under(next, name),
+                    _ => false,
+                };
+                let (added, removed) =
+                    list.iter().map(|f| s.files[*f].size()).fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1));
                 let count = left_words(app, *step, &list);
-                let name = fit(name, room.saturating_sub(width(indent) + width(&count) + 4), true);
+                let whole = format!("{count}  +{added} −{removed}");
+                // The name matters more than the size where there is no room for both.
+                let tight = width(short) + width(&whole) + width(&indent) + 5 > room;
+                let right = if tight { count } else { whole };
+                let short = fit(short, room.saturating_sub(width(&indent) + width(&right) + 4), true);
                 add(
                     &mut out,
-                    vec![(format!("{indent}{} ", if open { "▾" } else { "▸" }), Role::Soft), (name, Role::Plain)],
-                    count,
+                    vec![(format!("{indent}{} ", if open { "▾" } else { "▸" }), Role::Soft), (short, Role::Plain)],
+                    right,
                 );
+                if open {
+                    inside.push(name);
+                }
+            }
+            Item::More(step, count) => {
+                inside.clear();
+                let open = app.opened.contains(&(*step, String::new()));
+                let words = if open { "▾ fewer folders".into() } else { format!("▸ {count} more folders") };
+                add(&mut out, vec![(format!("{}{words}", " ".repeat(start)), Role::Soft)], String::new());
             }
             Item::File(step, file) => {
                 let s = &app.session.steps[*step];
@@ -257,11 +331,12 @@ pub fn lines(app: &App, items: &[Item], room: u16, timetable: bool, roomy: bool)
                     if matches!(f.author.short(), "shell" | "shared" | "unknown") { f.author.short() } else { "" };
                 let right = if who.is_empty() { f.size_words() } else { format!("{who}  {}", f.size_words()) };
                 let mark = if app.session.is_reviewed(*step, *file) { Role::Done } else { Role::Soft };
-                let indent = " ".repeat(if timetable { 9 } else { 3 } + if s.by_folder() { 2 } else { 0 });
+                inside.retain(|folder| tree::is_under(&f.path, folder));
+                let indent = " ".repeat(start + inside.len() * 2);
                 let space = room.saturating_sub(width(&indent) + 3 + width(&right) + 2);
                 let (name, folder) = named(&f.path, space);
                 // Under a folder's own row the folder is already said.
-                let folder = if s.by_folder() { String::new() } else { folder };
+                let folder = if inside.is_empty() { folder } else { String::new() };
                 add(
                     &mut out,
                     vec![

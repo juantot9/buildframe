@@ -50,7 +50,7 @@ Approved by the owner on 2026-12-21. The prototype in `prototypes/main-screen` a
 ## Daily use: what the owner asked for
 
 - More colour in a Step: sizes are green and red everywhere, a new or deleted file is filled like any other change, and each file's name sits on a band.
-- Steps can be cleared from the list. They are hidden, not deleted, and never while a comment on them is unfinished.
+- On trial: the list shows the latest Step and the one being read; older ones wait behind one row, one line each. A Step with many files takes at most 8 rows until a folder is opened. Clearing Steps by hand was tried first and rejected.
 - In Claude Code, being recorded is one dim word in the footer. Only a problem gets its own line.
 
 ## Decision

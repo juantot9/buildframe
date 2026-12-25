@@ -11,7 +11,7 @@ Done:
 - [x] The Claude Code adapter; one real session from message to answer
 - [x] Tests on macOS, Linux and Windows
 - [x] Commits and ranges as Steps, from the command line or a picker; their comments go to an open session
-- [x] Clear Steps from the list, one or all the earlier ones, and bring them back
+- [ ] A Steps list that stays short by itself: on trial by the owner
 - [x] Pin and delete sessions; old ones and the pictures only they used are cleaned up after 30 days, or as set
 
 Left before the week of daily use:
