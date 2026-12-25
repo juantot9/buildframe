@@ -15,7 +15,7 @@ Done:
 
 Left before the week of daily use:
 
-- [ ] The owner installs it and starts using it
+- [x] The owner installs it and starts using it
 - [x] Try it by hand on Windows, in Rex and in WezTerm
 - [x] Find the oldest Claude Code that works: 2.1.336
 
