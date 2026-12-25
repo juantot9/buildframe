@@ -9,7 +9,7 @@ Use these words in the interface, the code and the docs.
 - **Outside this session**: a Step holding changes found when a Session reconnects. They are not credited to anyone.
 - **Shared change**: a change made while two Sessions were editing the same file. BuildFrame does not guess whose it is.
 - **Unknown author**: the label for a change BuildFrame cannot credit to the agent, the user or a shell command it saw.
-- **Earlier Steps**: the ones before the latest, behind one row of the list. The Step being read is always listed.
+- **Earlier Steps**: the ones before the latest, one line each in the list; all but the last few wait behind one row. The Step being read is always listed whole.
 - **Change**: one edited region in one file. "Next change" moves through these.
 - **Comment**: a note on a line. It follows the line; if the code changes, it is marked "code changed" and keeps the original.
 - **Message**: one or more Comments, or a question, sent to the agent together.

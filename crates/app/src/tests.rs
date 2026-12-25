@@ -211,7 +211,7 @@ fn a_file_has_the_same_name_with_and_without_the_filter() {
         let named = |app: &App| {
             let items = crate::panel::items(app);
             let at = items.iter().position(|i| *i == crate::panel::Item::File(step, 1)).unwrap();
-            let lines = crate::panel::lines(app, &items, 36, false, true);
+            let lines = crate::panel_lines::lines(app, &items, 36, false, true);
             lines.iter().find(|l| l.item == Some(at)).unwrap().left.iter().map(|(t, _)| t.clone()).collect::<String>()
         };
         let before = named(&app);

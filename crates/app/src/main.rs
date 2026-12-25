@@ -15,6 +15,7 @@ mod menu;
 mod movement;
 mod overview;
 mod panel;
+mod panel_lines;
 mod run;
 #[cfg(test)]
 mod samples;

@@ -2,7 +2,8 @@
 
 use crate::app::{App, Focus, Tab};
 use crate::looks::{Look, Theme};
-use crate::panel::{self, Role, stop_glyph};
+use crate::panel::{self, stop_glyph};
+use crate::panel_lines::{self, Role};
 use crate::text::{fit, when, width};
 use crate::tint::sizes;
 use crate::view::{Hit, Hits, Span, put, put_right, roomy};
@@ -52,7 +53,7 @@ pub fn draw(app: &App, t: &Theme, area: Rect, buf: &mut Buffer, hits: &mut Hits)
         return;
     }
     let timetable = t.look == Look::Timetable && app.tab == Tab::Files;
-    let lines = panel::lines(app, &items, area.width, timetable, roomy(app));
+    let lines = panel_lines::lines(app, &items, area.width, timetable, roomy(app));
     let current = panel::current(app, &items);
     let shown = if focused { app.panel_at } else { current };
     let at = lines.iter().position(|l| l.item == Some(shown)).unwrap_or(0) as i32;

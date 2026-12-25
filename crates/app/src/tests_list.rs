@@ -29,16 +29,17 @@ fn older_steps_wait_behind_one_row() {
     for size in [(60, 30), (130, 40)] {
         let mut app = sample(size);
         press(&mut app, "<tab>");
-        assert_eq!((items(&app)[0].clone(), steps(&app)), (Item::Earlier, vec![5]));
-        assert!(text(&app).contains("▸ 5 earlier Steps"), "{}", text(&app));
+        assert_eq!((items(&app)[0].clone(), steps(&app)), (Item::Earlier, vec![2, 3, 4, 5]));
+        assert!(text(&app).contains("▸ 2 more"), "{}", text(&app));
         press(&mut app, "g<enter>");
         assert_eq!((app.panel_at, steps(&app)), (0, vec![0, 1, 2, 3, 4, 5]));
-        assert!(text(&app).contains("▾ 5 earlier Steps"));
+        assert!(text(&app).contains("▾ fewer"));
         press(&mut app, "<enter>");
-        assert_eq!(steps(&app), [5]);
-        // Reading an older one gives it its own place, and the rest fold again.
+        assert_eq!(steps(&app), [2, 3, 4, 5]);
+        // Reading an older one gives it its own place, and the rest fold again. Here that leaves one
+        // too many, which is listed: a row for it alone would save nothing.
         press(&mut app, "<enter>j<enter>");
-        assert_eq!((app.cursor.step, steps(&app)), (0, vec![0, 5]));
+        assert_eq!((app.cursor.step, steps(&app)), (0, vec![0, 1, 2, 3, 4, 5]));
         // Finding still looks everywhere.
         press(&mut app, "/merge");
         assert_eq!(steps(&app), [2]);
@@ -51,10 +52,10 @@ fn a_new_step_folds_the_old_one_but_never_the_one_being_read() {
     press(&mut app, "]<down>");
     let line = app.session.line(app.cursor).cloned();
     app.refresh(samples::working(1));
-    assert_eq!(steps(&app), [5, 6]);
+    assert_eq!(steps(&app), [2, 3, 4, 5, 6]);
     assert_eq!(app.session.line(app.cursor).cloned(), line);
     press(&mut app, "l");
-    assert_eq!(steps(&app), [6]);
+    assert_eq!(steps(&app), [3, 4, 5, 6]);
 }
 
 #[test]
@@ -64,6 +65,26 @@ fn the_list_stays_on_its_row_when_the_agent_starts_something_new() {
     let on = items(&app)[app.panel_at].clone();
     app.refresh(samples::working(1));
     assert_eq!(items(&app)[app.panel_at], on);
+}
+
+#[test]
+fn a_short_message_is_listed_with_the_file_it_changed_most() {
+    let mut app = sample((130, 40));
+    let mut session = app.session.clone();
+    session.steps[2].title = "yes do it".into();
+    let mut small = session.steps[5].files[3].clone();
+    small.path = "src/small.ts".into();
+    let mut big = session.steps[5].files[0].clone();
+    big.path = "src/main_one.ts".into();
+    session.steps[2].files = vec![small, big];
+    app.open(session);
+    let screen = text(&app);
+    assert!(screen.contains("yes do it · main_one.ts"), "{screen}");
+    // A message that says what it is about stays alone, and so do the user's own edits.
+    app.cursor = Place::start(2, 0);
+    app.earlier_open = true;
+    let screen = text(&app);
+    assert!(!screen.contains("came from ·") && !screen.contains("Your edits ·"), "{screen}");
 }
 
 #[test]
@@ -119,7 +140,7 @@ fn folders_open_one_level_at_a_time_and_are_marked_whole() {
     let mut app = with_files(&paths);
     let folder = |name: &str| Item::Folder(5, name.into());
     // Everything is in app, so the list starts inside it.
-    assert_eq!(items(&app)[2..], [folder("app/src"), folder("app/test"), folder("app/srcs")]);
+    assert_eq!(items(&app)[5..], [folder("app/src"), folder("app/test"), folder("app/srcs")]);
     choose(&mut app, folder("app/src"));
     let shown = items(&app);
     assert!(shown.contains(&folder("app/src/views")) && !shown.contains(&Item::File(5, 9)));
