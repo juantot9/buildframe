@@ -98,7 +98,12 @@ impl Camera {
             Ok(line(self.git(&["write-tree"])?))
         };
         // After a clean-up our index may name a file's contents that are gone. Reading every file again mends it.
+        // A Git that died may have left the index locked. Only this process and thread use this index, and
+        // its commands never overlap, so a lock here is always left over: without this, every picture after fails.
         take().or_else(|_| {
+            let mut lock = self.index.clone().into_os_string();
+            lock.push(".lock");
+            let _ = std::fs::remove_file(lock);
             let _ = std::fs::remove_file(&self.index);
             take()
         })

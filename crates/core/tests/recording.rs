@@ -334,3 +334,20 @@ fn a_window_reads_again_for_what_it_shows_and_not_for_a_heartbeat() {
     assert!(window.changed());
     assert!(!window.changed());
 }
+
+#[test]
+fn a_lock_left_by_a_git_that_died_does_not_stop_the_recording() {
+    let desk = Desk::new();
+    let mut recorder = desk.recorder("s");
+    let trees = desk.home.join("trees");
+    let folder = std::fs::read_dir(&trees).unwrap().next().unwrap().unwrap().path();
+    for entry in std::fs::read_dir(&folder).unwrap().flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with("index-") && !name.ends_with(".lock") {
+            std::fs::write(folder.join(format!("{name}.lock")), "").unwrap();
+        }
+    }
+    edit_turn(&desk, &mut recorder, "After the crash", "changed\n");
+    let session = desk.session("s");
+    assert_eq!(authors(&session.steps[0]), [("src/a.ts", "agent")]);
+}
