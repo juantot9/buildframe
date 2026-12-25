@@ -17,7 +17,7 @@ Left before the week of daily use:
 
 - [ ] The owner installs it and starts using it
 - [x] Try it by hand on Windows, in Rex and in WezTerm
-- [ ] Find the oldest Claude Code that works
+- [x] Find the oldest Claude Code that works: 2.1.336
 
 Known limits: code colours come from a small lexer, not a parser. Side by side, a replaced old line takes a comment only after a click.
 

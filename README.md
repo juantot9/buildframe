@@ -6,7 +6,7 @@ This is a rewrite in progress. It works with Claude Code and has no release yet,
 
 ## Try it
 
-You need Git and [Rust](https://rustup.rs). On Windows, Rust also needs the Visual Studio C++ Build Tools.
+You need Git, [Rust](https://rustup.rs) and Claude Code 2.1.336 or later. On Windows, Rust also needs the Visual Studio C++ Build Tools.
 
 ```bash
 git clone -b next https://github.com/juantot9/buildframe
