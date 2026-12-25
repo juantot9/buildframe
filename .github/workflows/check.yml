@@ -24,7 +24,9 @@ jobs:
   check:
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    # The time a job waits for a runner counts too. When GitHub has no macOS runner free, a job that
+    # needs 1 to 3 minutes fails at 8, ready to run again, instead of holding the run for 15.
+    timeout-minutes: ${{ matrix.os == 'macos-latest' && 8 || 15 }}
     strategy:
       fail-fast: false
       matrix:
