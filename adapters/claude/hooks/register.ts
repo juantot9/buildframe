@@ -12,6 +12,9 @@ let turnRunning = false
 let settles = 0
 const waiting = new Map<number, () => void>()
 
+/** What this adapter speaks; see the table in crates/bridge/src/lib.rs. */
+const PROTOCOL = 1
+
 const RECORDED = 'recorded'
 const ALWAYS = 'always'
 
@@ -72,7 +75,13 @@ async function connect($: EngineInterface): Promise<string | undefined> {
   } catch {
     return 'BuildFrame could not start.'
   }
-  await tell($, { type: 'hello', harness: 'claude', session: await $.session.id(), cwd: await $.session.cwd() })
+  await tell($, {
+    type: 'hello',
+    harness: 'claude',
+    session: await $.session.id(),
+    cwd: await $.session.cwd(),
+    protocol: PROTOCOL,
+  })
   void listen($, child)
   return undefined
 }
@@ -106,8 +115,17 @@ async function listen($: EngineInterface, token: Child): Promise<void> {
   }
 }
 
-function hear($: EngineInterface, message: { type: string; id: number; text: string; why: string }): void {
-  if (message.type === 'ready') $.ui.status('● BuildFrame')
+function hear(
+  $: EngineInterface,
+  message: { type: string; id: number; text: string; why: string; protocol?: number },
+): void {
+  if (message.type === 'ready') {
+    $.ui.status('● BuildFrame')
+    // A bframe from before this plugin still records, but not all of it: say so rather than fail quietly.
+    if ((message.protocol ?? 0) < PROTOCOL) {
+      $.ui.toast('BuildFrame: bframe is older than its Claude Code plugin. Update bframe, then start a new session.')
+    }
+  }
   if (message.type === 'problem') $.ui.toast(`BuildFrame: ${message.why}`)
   if (message.type === 'go') waiting.get(message.id)?.()
   if (message.type !== 'submit') return

@@ -61,8 +61,9 @@ impl Adapter {
 fn a_whole_session_over_lines() {
     let mut adapter = Adapter::new();
     let repo = adapter.repo();
-    adapter.tell(json!({ "type": "hello", "harness": "claude", "session": "s", "cwd": repo }));
-    assert_eq!(adapter.hear(), json!({ "type": "ready", "known": false }));
+    adapter.tell(json!({ "type": "hello", "harness": "claude", "session": "s", "cwd": repo, "protocol": 1 }));
+    // An adapter newer than this bridge can tell, and say so.
+    assert_eq!(adapter.hear(), json!({ "type": "ready", "known": false, "protocol": 1 }));
     adapter.tell(json!({ "type": "turn-start", "id": 6, "text": "Change it" }));
     // Once the turn's first picture is taken, the agent may edit at once.
     assert_eq!(adapter.hear(), json!({ "type": "go", "id": 6 }));
@@ -94,6 +95,25 @@ fn a_whole_session_over_lines() {
     let authors: Vec<_> = session.steps[0].files.iter().map(|f| f.author.short()).collect();
     assert_eq!(authors, ["agent", "shell"]);
     assert!(!session.open);
+}
+
+#[test]
+fn an_adapter_from_before_the_protocol_number_still_records() {
+    let mut adapter = Adapter::new();
+    let repo = adapter.repo();
+    adapter.tell(json!({ "type": "hello", "harness": "claude", "session": "s", "cwd": repo }));
+    assert_eq!(adapter.hear()["type"], "ready");
+    // It sends no id with turn-start and waits for no go.
+    adapter.tell(json!({ "type": "turn-start", "text": "Change it" }));
+    adapter.wait_for(|session| !session.steps.is_empty());
+    std::fs::write(repo.join("a.txt"), "two\n").unwrap();
+    adapter.tell(json!({ "type": "edited", "path": repo.join("a.txt") }));
+    adapter.tell(json!({ "type": "turn-end", "reason": "answer" }));
+    adapter.close();
+    let rest: Vec<Value> = adapter.from.by_ref().map(|l| serde_json::from_str(&l.unwrap()).unwrap()).collect();
+    assert!(rest.iter().all(|said| said["type"] != "go"), "a go it never asked for: {rest:?}");
+    let session = adapter.project().session("s").unwrap();
+    assert_eq!(session.steps[0].files[0].author.short(), "agent");
 }
 
 #[test]

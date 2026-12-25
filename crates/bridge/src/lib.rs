@@ -3,7 +3,7 @@
 //!
 //! | From the adapter | Carries |
 //! |---|---|
-//! | `hello` | `harness`, `session`, `cwd` |
+//! | `hello` | `harness`, `session`, `cwd`, and the adapter's `protocol` |
 //! | `turn-start` | `text`, and an `id`: wait for `go` with it before the agent works |
 //! | `edited` | `path`, after the agent's own edit tool wrote a file |
 //! | `shell-start` | `id`, `command`; wait for `go` with the same `id` |
@@ -14,10 +14,14 @@
 //!
 //! | To the adapter | Carries |
 //! |---|---|
-//! | `ready` | `known`: this session was recorded before |
+//! | `ready` | `known`: this session was recorded before; this bridge's `protocol` |
 //! | `go` | `id` |
 //! | `submit` | `id`, and the exact `text` to enter as the person's message |
 //! | `problem` | `why`, to show the person; the bridge then ends |
+//!
+//! `protocol` counts the changes that one side cannot ignore in the other, so that an adapter newer
+//! than its `bframe` says so instead of failing quietly. A bridge understands every older adapter;
+//! one with no `protocol` is 0. 1: `turn-start` carries an `id`, answered with `go`.
 
 use buildframe_core::{Ended, Error, Recorder, Result};
 use serde_json::{Value, json};
@@ -28,6 +32,8 @@ use std::time::{Duration, Instant};
 
 const LOOK_EVERY: Duration = Duration::from_millis(20);
 const BEAT_EVERY: Duration = Duration::from_secs(2);
+/// See the table above. Raise it with a change an older adapter or bridge cannot ignore.
+pub const PROTOCOL: u64 = 1;
 
 /// Runs until the adapter closes its side.
 pub fn run(input: impl BufRead + Send + 'static, mut output: impl Write, home: &Path) -> std::io::Result<()> {
@@ -50,7 +56,7 @@ pub fn run(input: impl BufRead + Send + 'static, mut output: impl Write, home: &
             (None, Some(value)) if value["type"] == "hello" => match Bridge::open(&value, home) {
                 Ok((opened, known)) => {
                     bridge = Some(opened);
-                    Ok(vec![json!({ "type": "ready", "known": known })])
+                    Ok(vec![json!({ "type": "ready", "known": known, "protocol": PROTOCOL })])
                 }
                 Err(why) => Err(why),
             },

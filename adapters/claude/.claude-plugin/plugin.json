@@ -1,6 +1,6 @@
 {
   "name": "buildframe",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Records what changed in this session, so you can review it in BuildFrame",
   "author": { "name": "JuanAn Aranda Triana", "url": "https://github.com/juantot9" },
   "homepage": "https://github.com/juantot9/buildframe",
