@@ -70,7 +70,11 @@ impl App {
     /// An explicit jump. It scrolls only when the change is not fully on screen.
     pub fn go(&mut self, to: Place) {
         let rows = self.page().rows();
-        let (top, height, before, step) = (self.top(&rows), self.height(), self.scope(), self.cursor.step);
+        self.go_on(&rows, to);
+    }
+    /// `go`, with the rows of the page the cursor is on: a big Step takes a while to lay out again.
+    fn go_on(&mut self, rows: &[Row], to: Place) {
+        let (top, height, before, step) = (self.top(rows), self.height(), self.scope(), self.cursor.step);
         self.cursor = to;
         self.notice = None;
         if self.scope() != before {
@@ -86,7 +90,7 @@ impl App {
         }
         let first = rows.iter().position(|r| r.in_change(&to)).unwrap_or(0) as i32;
         let last = rows.iter().rposition(|r| r.in_change(&to)).unwrap_or(0) as i32;
-        let row = Self::row_of(&rows, to) as i32;
+        let row = Self::row_of(rows, to) as i32;
         let fits = first > top && last < top + height || row > top + 1 && row < top + height - 4 && to.line > 0;
         self.screen_row = if fits { row - top } else { 4.min(height / 3) };
     }
@@ -184,7 +188,7 @@ impl App {
                 return;
             }
         }
-        self.change(true);
+        self.change_on(Some(&rows), true);
     }
 
     /// The way back: the earlier part of this change, then the end of the previous one.
@@ -201,8 +205,10 @@ impl App {
             self.notice = Some("This is the first change.".into());
             return;
         };
-        self.go(place);
-        let rows = self.page().rows();
+        let scope = self.scope();
+        self.go_on(&rows, place);
+        // Still on the same page, its rows have not changed.
+        let rows = if self.scope() == scope { rows } else { self.page().rows() };
         let last = rows.iter().rposition(|r| r.in_change(&place)).unwrap_or(0) as i32;
         let from = last + 2 - self.height();
         if from > self.top(&rows) && from > Self::row_of(&rows, place) as i32 {
@@ -221,9 +227,14 @@ impl App {
     }
 
     pub fn change(&mut self, forward: bool) {
-        match self.session.neighbour(self.cursor, forward, self.only_left()) {
-            Some(place) => self.go(place),
-            None => {
+        self.change_on(None, forward);
+    }
+    /// `change`, with the rows of the page the cursor is on when the caller has them already.
+    fn change_on(&mut self, rows: Option<&[Row]>, forward: bool) {
+        match (self.session.neighbour(self.cursor, forward, self.only_left()), rows) {
+            (Some(place), Some(rows)) => self.go_on(rows, place),
+            (Some(place), None) => self.go(place),
+            (None, _) => {
                 self.notice =
                     Some(if forward { "That was the last change." } else { "This is the first change." }.into())
             }
