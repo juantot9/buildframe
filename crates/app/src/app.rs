@@ -95,6 +95,8 @@ pub struct App {
     /// A session asked to be deleted once, and when. A second ask soon after deletes it.
     pub deleting: Option<(String, Instant)>,
     pub memo: Memo,
+    /// Since when the comment being typed has not been saved (`typing.rs`).
+    pub typing: Option<Instant>,
 }
 
 impl App {
@@ -135,6 +137,7 @@ impl App {
             ask: None,
             deleting: None,
             memo: Memo::default(),
+            typing: None,
         }
     }
 
@@ -413,6 +416,7 @@ impl App {
 
     /// Time passing. True when something on screen changed.
     pub fn tick(&mut self) -> bool {
+        self.save_after_pause();
         let mut changed = false;
         match (&self.notice, &self.noticed) {
             (Some(now), Some((shown, since))) if now == shown => {

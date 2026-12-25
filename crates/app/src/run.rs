@@ -47,6 +47,7 @@ pub fn run(source: Source) -> Result<(), String> {
     app.project = Some(project);
     let worker = Worker::start(folder, home, source, app.config.keep_days());
     let result = play(&mut terminal, &mut app, &worker);
+    app.save_typed();
     leave();
     ratatui::restore();
     result
@@ -95,6 +96,8 @@ fn play(terminal: &mut DefaultTerminal, app: &mut App, worker: &Worker) -> Resul
             app.memo.forget();
         }
         stale = news | app.tick();
+        // A comment saved after a pause in typing is a save too: older readings must wait for it.
+        worker.saves.store(app.saves, Ordering::SeqCst);
         let mut wait = Duration::from_millis(if app.glide.is_some() {
             6
         } else if stale {

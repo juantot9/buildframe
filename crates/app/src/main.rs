@@ -27,8 +27,11 @@ mod tests_commits;
 #[cfg(test)]
 mod tests_memo;
 #[cfg(test)]
+mod tests_typing;
+#[cfg(test)]
 mod tests_walks;
 mod text;
+mod typing;
 mod view;
 mod view_overview;
 mod view_panel;

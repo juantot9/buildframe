@@ -10,6 +10,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, Mo
 
 pub fn key(app: &mut App, event: KeyEvent) {
     if event.modifiers.contains(KeyModifiers::CONTROL) && event.code == KeyCode::Char('c') {
+        app.save_typed();
         app.quit = true;
         return;
     }
@@ -247,13 +248,13 @@ pub fn paste(app: &mut App, text: &str) {
         if let Some(comment) = app.session.comments.get_mut(&app.cursor) {
             comment.text.push_str(&text.replace('\r', "\n"));
         }
-        keep_comment(app);
+        app.typed();
         app.show_note();
     }
 }
 
-/// Saves the comment under the cursor as it is now, on every key.
-fn keep_comment(app: &mut App) {
+/// Saves the comment under the cursor as it is now. While it is typed, `typing.rs` decides when.
+pub fn keep_comment(app: &mut App) {
     let place = app.cursor;
     let (Some(anchor), Some(line)) = (app.session.anchor(place), app.session.line(place)) else { return };
     let quote = line.text.clone();
@@ -270,8 +271,10 @@ fn writing(app: &mut App, event: KeyEvent) {
         KeyCode::Enter | KeyCode::Esc => {
             if comment.text.trim().is_empty() {
                 app.session.comments.remove(&place);
-                keep_comment(app);
+                app.typed();
             }
+            // Left, so saved now: Send can only come after this.
+            app.save_typed();
             app.focus = Focus::Reader;
             return;
         }
@@ -281,7 +284,7 @@ fn writing(app: &mut App, event: KeyEvent) {
         KeyCode::Char(c) => comment.text.push(c),
         _ => return,
     }
-    keep_comment(app);
+    app.typed();
     app.show_note();
 }
 
