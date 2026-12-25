@@ -30,9 +30,6 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
-      # The runner is thrown away after the job; scanning every file the build writes only slows it.
-      - if: runner.os == 'Windows'
-        run: Set-MpPreference -DisableRealtimeMonitoring $true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Only Linux lints, so only Linux needs clippy and rustfmt.
       - run: >-
