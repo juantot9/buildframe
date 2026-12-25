@@ -10,6 +10,7 @@ mod keep;
 mod model;
 mod notes;
 mod project;
+mod recent;
 mod record;
 mod store;
 mod words;

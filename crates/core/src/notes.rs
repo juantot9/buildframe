@@ -38,11 +38,12 @@ impl Project {
 
     fn text(&mut self, tree: &str, path: &str) -> Option<Rc<str>> {
         let key = (tree.to_string(), path.to_string());
-        if !self.texts.contains_key(&key) {
-            let text = self.camera.file(tree, path).map(Rc::from);
-            self.texts.insert(key.clone(), text);
+        if let Some(known) = self.texts.get(&key) {
+            return known;
         }
-        self.texts[&key].clone()
+        let text = self.camera.file(tree, path).map(Rc::from);
+        self.texts.insert(key, text.clone());
+        text
     }
 
     pub(crate) fn read_comments(&mut self, session: &mut Session, latest: Option<&str>) -> Result<()> {

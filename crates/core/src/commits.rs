@@ -88,6 +88,7 @@ impl Project {
 
     /// These commits as a session of Steps.
     pub fn commit_steps(&mut self, name: &str) -> Result<Session> {
+        self.reading();
         let mut steps = Vec::new();
         for commit in self.find_commits(name)? {
             let before = match &commit.parent {

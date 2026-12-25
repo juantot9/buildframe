@@ -2,6 +2,7 @@
 
 use crate::diff;
 use crate::git::{self, Camera};
+use crate::recent::Recent;
 use crate::record::ALIVE_FOR;
 use crate::store::{self, now};
 use crate::{Author, FileChange, Mark, Result, Session, Step, StepKind};
@@ -27,8 +28,8 @@ pub struct Project {
     pub(crate) camera: Camera,
     root: PathBuf,
     seen: Option<Seen>,
-    diffs: HashMap<(String, String), Rc<Vec<FileChange>>>,
-    pub(crate) texts: HashMap<(String, String), Option<Rc<str>>>,
+    diffs: Recent<(String, String), Rc<Vec<FileChange>>>,
+    pub(crate) texts: Recent<(String, String), Option<Rc<str>>>,
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -52,7 +53,7 @@ impl Project {
         let root = git::root(folder)?;
         let db = store::open(home)?;
         let camera = Camera::new(&root, home)?;
-        Ok(Project { db, camera, root, seen: None, diffs: HashMap::new(), texts: HashMap::new() })
+        Ok(Project { db, camera, root, seen: None, diffs: Recent::default(), texts: Recent::default() })
     }
 
     pub fn root(&self) -> &Path {
@@ -115,13 +116,19 @@ impl Project {
         seen.ok().flatten().is_some_and(|seen| now() - seen < ALIVE_FOR)
     }
 
+    /// A session is read again: what the last reading did not use leaves the caches.
+    pub(crate) fn reading(&mut self) {
+        self.diffs.turn();
+        self.texts.turn();
+    }
+
     pub(crate) fn diff(&mut self, before: &str, after: &str) -> Result<Rc<Vec<FileChange>>> {
         if before == after {
             return Ok(Rc::new(vec![]));
         }
         let key = (before.to_string(), after.to_string());
         if let Some(known) = self.diffs.get(&key) {
-            return Ok(known.clone());
+            return Ok(known);
         }
         let files = Rc::new(diff::parse(&self.camera.diff(before, after)?));
         self.diffs.insert(key, files.clone());
@@ -145,6 +152,7 @@ impl Project {
 
     /// A recorded session with its Steps, comments and marks.
     pub fn session(&mut self, id: &str) -> Result<Session> {
+        self.reading();
         let harness =
             self.db.query_row("select harness, tree from sessions where id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?)));
         let (harness, latest): (String, String) = harness?;
@@ -185,6 +193,7 @@ impl Project {
 
     /// What Git has not committed, as one Step.
     pub fn uncommitted(&mut self) -> Result<Session> {
+        self.reading();
         let (before, after) = (self.camera.committed()?, self.camera.picture()?);
         let mut files = (*self.diff(&before, &after)?).clone();
         for file in &mut files {
