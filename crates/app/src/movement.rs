@@ -45,7 +45,7 @@ impl App {
         })
     }
     pub fn before(&self) -> Before {
-        Before { scope: self.scope(), top: self.top(&self.page().rows()) as f64 + self.lag() }
+        Before { scope: self.scope(), top: self.top(&self.rows()) as f64 + self.lag() }
     }
     /// Starts from what is on screen now, so quick keys join into one movement.
     pub fn glide_from(&mut self, before: Before) {
@@ -54,7 +54,7 @@ impl App {
             return;
         }
         let far = self.height() as f64;
-        let rows = (before.top - self.top(&self.page().rows()) as f64).clamp(-far, far);
+        let rows = (before.top - self.top(&self.rows()) as f64).clamp(-far, far);
         if rows.abs() >= 2.0 {
             self.glide = Some(Glide { rows, start: Instant::now() });
         }

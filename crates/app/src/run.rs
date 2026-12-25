@@ -7,8 +7,8 @@ use crate::{colours, editor, files, input, view};
 use buildframe_core::Project;
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::event::{
-    self, DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture, Event, KeyEventKind,
-    KeyboardEnhancementFlags, PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
+    self, DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture, Event, KeyEvent,
+    KeyEventKind, KeyboardEnhancementFlags, PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
 };
 use ratatui::crossterm::execute;
 use std::io::stdout;
@@ -40,6 +40,7 @@ pub fn run(source: Source) -> Result<(), String> {
     enter();
     let mut app = App::new(terminal.size().map_or((80, 24), |s| (s.width, s.height)));
     app.terminal = own;
+    app.memo.turn_on();
     app.colour = std::env::var_os("NO_COLOR").is_none_or(|v| v.is_empty());
     app.config = files::read_settings();
     app.mine.read();
@@ -49,6 +50,14 @@ pub fn run(source: Source) -> Result<(), String> {
     leave();
     ratatui::restore();
     result
+}
+
+/// One key as the loop takes it: the page eases from where it was, and its kept rows go with the change.
+pub fn on_key(app: &mut App, key: KeyEvent) {
+    let before = app.before();
+    input::key(app, key);
+    app.memo.forget();
+    app.glide_from(before);
 }
 
 /// Takes the newest reading of the session, if it is not older than what this window saved.
@@ -81,7 +90,11 @@ fn play(terminal: &mut DefaultTerminal, app: &mut App, worker: &Worker) -> Resul
             });
             draw.map_err(said)?;
         }
-        stale = read_news(app, worker)? | app.tick();
+        let news = read_news(app, worker)?;
+        if news {
+            app.memo.forget();
+        }
+        stale = news | app.tick();
         let mut wait = Duration::from_millis(if app.glide.is_some() {
             6
         } else if stale {
@@ -92,14 +105,19 @@ fn play(terminal: &mut DefaultTerminal, app: &mut App, worker: &Worker) -> Resul
         // Take everything already waiting before drawing once.
         while event::poll(wait).map_err(said)? {
             match event::read().map_err(said)? {
-                Event::Key(key) if key.kind != KeyEventKind::Release => {
-                    let before = app.before();
-                    input::key(app, key);
-                    app.glide_from(before);
+                Event::Key(key) if key.kind != KeyEventKind::Release => on_key(app, key),
+                Event::Mouse(mouse) => {
+                    input::mouse(app, mouse, &hits);
+                    app.memo.forget();
                 }
-                Event::Mouse(mouse) => input::mouse(app, mouse, &hits),
-                Event::Paste(text) => input::paste(app, &text),
-                Event::Resize(w, h) => app.size = (w, h),
+                Event::Paste(text) => {
+                    input::paste(app, &text);
+                    app.memo.forget();
+                }
+                Event::Resize(w, h) => {
+                    app.size = (w, h);
+                    app.memo.forget();
+                }
                 _ => {}
             }
             worker.saves.store(app.saves, Ordering::SeqCst);
@@ -108,6 +126,9 @@ fn play(terminal: &mut DefaultTerminal, app: &mut App, worker: &Worker) -> Resul
             if app.quit {
                 return Ok(());
             }
+        }
+        if app.ask.is_some() {
+            app.memo.forget();
         }
         match app.ask.take() {
             Some(Ask::Show(source)) => {

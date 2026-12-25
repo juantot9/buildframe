@@ -71,7 +71,6 @@ dependencies = [
  "chrono",
  "libc",
  "ratatui",
- "tempfile",
  "unicode-width",
  "windows-sys",
 ]

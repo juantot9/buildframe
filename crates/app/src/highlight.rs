@@ -105,14 +105,14 @@ pub fn tokens(line: &str, language: Language) -> Vec<Token> {
             while at < chars.len() && (chars[at].is_alphanumeric() || chars[at] == '_') {
                 at += 1;
             }
-            // No keyword is longer than this, and most names are.
-            let known = at - start <= 12 && {
-                let word: String = chars[start..at].iter().collect();
-                if language == Language::Sql {
-                    words.contains(word.to_lowercase().as_str())
-                } else {
-                    words.contains(word.as_str())
+            // No keyword is longer than this, and most names are. Every keyword is ASCII, so the word is
+            // spelled on the stack rather than in a new string for each name on the page.
+            let known = at - start <= 12 && chars[start..at].iter().all(char::is_ascii) && {
+                let mut word = [0u8; 12];
+                for (slot, c) in word.iter_mut().zip(&chars[start..at]) {
+                    *slot = if language == Language::Sql { c.to_ascii_lowercase() } else { *c } as u8;
                 }
+                std::str::from_utf8(&word[..at - start]).is_ok_and(|word| words.contains(word))
             };
             if known {
                 Token::Keyword

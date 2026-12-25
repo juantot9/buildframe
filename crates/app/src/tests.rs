@@ -1,11 +1,11 @@
 //! The rules the prototype must hold, checked across widths and settings.
 
-use crate::app::{App, Focus};
+use crate::app::App;
 use crate::config::{SETTINGS, Setting};
 use crate::doc::Row;
 use crate::samples;
 use crate::shot::{frame, press, sample};
-use buildframe_core::{Place, Session};
+use buildframe_core::Place;
 
 const SIZES: [(u16, u16); 4] = [(60, 30), (100, 40), (130, 40), (190, 50)];
 
@@ -20,81 +20,28 @@ fn screen_row(app: &App) -> i32 {
     App::row_of(&rows, app.cursor) as i32 - app.top(&rows)
 }
 
-fn set(app: &mut App, setting: Setting, option: &str) {
+pub(crate) fn set(app: &mut App, setting: Setting, option: &str) {
     while !app.config.is(setting, option) {
         app.config.turn(setting, 1);
     }
 }
 
+/// Every option of every setting, in windows from tiny to wide.
+pub(crate) const ALL_SIZES: [(u16, u16); 6] = [SIZES[0], SIZES[1], SIZES[2], SIZES[3], (20, 8), (40, 12)];
+
 fn each_option(mut check: impl FnMut(&mut App, &str)) {
-    for size in SIZES.into_iter().chain([(20, 8), (40, 12)]) {
-        for row in SETTINGS {
-            for option in row.options {
-                let mut app = sample(size);
-                set(&mut app, row.setting, option);
-                app.show_start();
-                check(&mut app, &format!("{:?} = {option} at {size:?}", row.setting));
-            }
-        }
+    for size in ALL_SIZES {
+        each_option_at(size, &mut check);
     }
 }
 
-#[test]
-fn every_option_and_window_draws_at_every_width() {
-    each_option(|app, _| {
-        for state in [samples::session(), samples::working(0), samples::working(2), Session::default()] {
-            app.open(state);
-            for keys in [
-                " ",
-                "<tab><down><enter>",
-                "/limit",
-                "<esc><esc>",
-                "v<down>",
-                "<esc>o<down><right>",
-                "<esc>,<down>",
-                "<esc>?limit",
-                "<enter>c hello",
-                "<esc>m<left><left><left>",
-                "<tab>jjl<enter><esc>",
-                "vhkl",
-                "<esc>bb",
-                ",",
-                "<esc>e",
-            ] {
-                press(app, keys);
-                text(app);
-            }
-            app.focus = Focus::Reader;
-            app.leave_panel();
-        }
-    });
-}
-
-#[test]
-fn space_reaches_every_change_once_and_in_order() {
-    let options = [
-        (Setting::Page, "whole Step"),
-        (Setting::Page, "one file at a time"),
-        (Setting::Diff, "side by side"),
-        (Setting::Comments, "below the line"),
-    ];
-    for (setting, option) in options {
-        for size in [(60, 30), (130, 40)] {
+pub(crate) fn each_option_at(size: (u16, u16), mut check: impl FnMut(&mut App, &str)) {
+    for row in SETTINGS {
+        for option in row.options {
             let mut app = sample(size);
-            set(&mut app, setting, option);
-            app.cursor = Place::default();
+            set(&mut app, row.setting, option);
             app.show_start();
-            let mut seen = vec![Place { line: 0, ..app.cursor }];
-            while app.notice.as_deref() != Some("That was the last change.") {
-                press(&mut app, " ");
-                let here = Place { line: 0, ..app.cursor };
-                if *seen.last().unwrap() != here {
-                    seen.push(here);
-                }
-                assert!(seen.len() < 1000);
-            }
-            let all: usize = app.session.steps.iter().flat_map(|s| &s.files).map(|f| f.changes.len().max(1)).sum();
-            assert_eq!(seen.len(), all, "{option} at {size:?}");
+            check(&mut app, &format!("{:?} = {option} at {size:?}", row.setting));
         }
     }
 }
@@ -232,32 +179,6 @@ fn a_theme_file_changes_only_what_it_names_and_reports_mistakes() {
     assert_eq!(theme.p.ground, ratatui::style::Color::Rgb(0x10, 0x20, 0x30));
     assert_eq!((theme.p.panel, theme.p.text), (base.p.panel, base.p.text));
     assert_eq!(problems.len(), 2);
-}
-
-#[test]
-fn reading_back_returns_through_the_same_changes() {
-    for (size, option) in [((60, 30), "inline"), ((130, 24), "inline"), ((190, 40), "side by side")] {
-        let mut app = sample(size);
-        set(&mut app, Setting::Diff, option);
-        app.cursor = Place::start(5, 0);
-        app.show_start();
-        let walk = |app: &mut App, key: &str, end: &str| {
-            let mut seen = vec![Place { line: 0, ..app.cursor }];
-            while app.notice.as_deref() != Some(end) {
-                press(app, key);
-                let here = Place { line: 0, ..app.cursor };
-                if *seen.last().unwrap() != here {
-                    seen.push(here);
-                }
-                assert!(seen.len() < 1000);
-            }
-            seen
-        };
-        let mut there = walk(&mut app, " ", "That was the last change.");
-        let back = walk(&mut app, "<back>", "This is the first change.");
-        there.reverse();
-        assert_eq!(there[..], back[..there.len()], "{option} at {size:?}");
-    }
 }
 
 #[test]

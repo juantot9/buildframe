@@ -10,6 +10,7 @@ mod geometry;
 mod highlight;
 mod input;
 mod looks;
+mod memo;
 mod menu;
 mod movement;
 mod overview;
@@ -23,6 +24,10 @@ mod shot;
 mod tests;
 #[cfg(test)]
 mod tests_commits;
+#[cfg(test)]
+mod tests_memo;
+#[cfg(test)]
+mod tests_walks;
 mod text;
 mod view;
 mod view_overview;

@@ -182,33 +182,53 @@ fn nothing_waiting_is_sent_by_a_session_that_comes_back() {
     assert_eq!(desk.state("s"), [CommentState::NotSent]);
 }
 
+/// Sends one comment, lets `after` happen to its turn, and gives its state live and once the session is gone.
+fn deliver(after: &dyn Fn(&mut Recorder)) -> (CommentState, CommentState) {
+    let desk = Desk::new();
+    let mut recorder = desk.recorder("s");
+    edit_turn(&desk, &mut recorder, "First", "one\n");
+    desk.comment("s", "Why?", 0);
+    desk.send("s");
+    let message = recorder.next_message().unwrap().unwrap();
+    recorder.turn_started(&message.text, true).unwrap();
+    after(&mut recorder);
+    let live = desk.state("s")[0];
+    drop(recorder);
+    (live, desk.state("s")[0])
+}
+
+fn end(r: &mut Recorder, how: Ended) {
+    r.turn_ended(how, Some("text")).unwrap();
+}
+
+// Outcomes are claimed only when known. Each is its own test, so they run side by side.
 #[test]
-fn outcomes_are_claimed_only_when_known() {
-    let deliver = |after: &dyn Fn(&mut Recorder)| {
-        let desk = Desk::new();
-        let mut recorder = desk.recorder("s");
-        edit_turn(&desk, &mut recorder, "First", "one\n");
-        desk.comment("s", "Why?", 0);
-        desk.send("s");
-        let message = recorder.next_message().unwrap().unwrap();
-        recorder.turn_started(&message.text, true).unwrap();
-        after(&mut recorder);
-        let live = desk.state("s")[0];
-        drop(recorder);
-        (live, desk.state("s")[0])
-    };
-    let end = |r: &mut Recorder, how| r.turn_ended(how, Some("text")).unwrap();
+fn a_stopped_turn_is_claimed_as_stopped() {
     assert_eq!(deliver(&|r| end(r, Ended::Stopped)).0, CommentState::Stopped);
+}
+
+#[test]
+fn a_failed_turn_is_claimed_as_failed() {
     assert_eq!(deliver(&|r| end(r, Ended::Failed)).0, CommentState::Failed);
-    // The session died in the middle.
+}
+
+#[test]
+fn a_session_that_died_in_the_middle_leaves_the_outcome_unknown() {
     assert_eq!(deliver(&|_| {}).1, CommentState::Unknown);
-    // Typed text that got its own turn never joined ours.
+}
+
+#[test]
+fn typed_text_that_got_its_own_turn_never_joined_ours() {
     let queued = deliver(&|r| {
         r.typed("also this");
         end(r, Ended::Answered);
         r.turn_started("also this", false).unwrap();
     });
     assert_eq!(queued.0, CommentState::Done);
+}
+
+#[test]
+fn typed_text_that_may_have_joined_our_turn_leaves_it_unknown() {
     let joined = deliver(&|r| {
         r.typed("also this");
         end(r, Ended::Answered);

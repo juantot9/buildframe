@@ -6,6 +6,7 @@ use crate::doc::{Page, Scope};
 use crate::files::{MyTheme, save_settings};
 use crate::geometry::{Geometry, geometry};
 use crate::looks::{LOOKS, Theme};
+use crate::memo::Memo;
 use crate::movement::Glide;
 use crate::text::files;
 use crate::worker::Source;
@@ -93,6 +94,7 @@ pub struct App {
     pub ask: Option<Ask>,
     /// A session asked to be deleted once, and when. A second ask soon after deletes it.
     pub deleting: Option<(String, Instant)>,
+    pub memo: Memo,
 }
 
 impl App {
@@ -132,6 +134,7 @@ impl App {
             last_mark: vec![],
             ask: None,
             deleting: None,
+            memo: Memo::default(),
         }
     }
 

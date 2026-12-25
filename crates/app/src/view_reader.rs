@@ -14,7 +14,7 @@ use ratatui::style::{Modifier, Style};
 
 pub fn draw(app: &App, t: &Theme, g: &Geometry, buf: &mut Buffer, hits: &mut Hits) {
     let page = app.page();
-    let rows = page.rows();
+    let rows = app.rows();
     let top = (app.top(&rows) + app.lag().round() as i32).clamp(0, app.highest_top(&rows)) as usize;
     let area = g.reader;
     let seen = || rows.iter().enumerate().skip(top).take(area.height as usize);

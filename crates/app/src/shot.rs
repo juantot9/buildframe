@@ -10,6 +10,11 @@ use std::fmt::Write;
 
 /// Single characters, or names in angle brackets: `<tab>`, `<right>`, `<arrive>`.
 pub fn press(app: &mut App, keys: &str) {
+    press_with(app, keys, input::key);
+}
+
+/// The same keys, each handed to `send`: the event loop's `on_key`, say.
+pub fn press_with(app: &mut App, keys: &str, mut send: impl FnMut(&mut App, KeyEvent)) {
     let mut rest = keys;
     while let Some(c) = rest.chars().next() {
         let named = rest.strip_prefix('<').and_then(|r| r.split_once('>'));
@@ -27,7 +32,7 @@ pub fn press(app: &mut App, keys: &str) {
                 "end" => KeyCode::End,
                 "light" => continue,
                 "back" => {
-                    input::key(app, KeyEvent::new(KeyCode::Char(' '), KeyModifiers::SHIFT));
+                    send(app, KeyEvent::new(KeyCode::Char(' '), KeyModifiers::SHIFT));
                     continue;
                 }
                 "pgup" => KeyCode::PageUp,
@@ -37,7 +42,7 @@ pub fn press(app: &mut App, keys: &str) {
             rest = &rest[c.len_utf8()..];
             KeyCode::Char(c)
         };
-        input::key(app, KeyEvent::new(code, KeyModifiers::NONE));
+        send(app, KeyEvent::new(code, KeyModifiers::NONE));
     }
 }
 
