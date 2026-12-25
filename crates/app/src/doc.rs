@@ -17,6 +17,8 @@ pub enum Tone {
     Title,
     Text,
     Quiet,
+    /// Quiet, with its sizes in colour.
+    Facts,
     Note,
 }
 
@@ -33,8 +35,6 @@ pub struct Code {
     pub kind: LineKind,
     pub number: Option<usize>,
     pub pieces: Vec<Piece>,
-    /// The whole change is new or gone, so a fill would say nothing.
-    pub alone: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -186,7 +186,7 @@ impl Page<'_> {
                 facts.push(format!("{count} {words}"));
             }
         }
-        say(&facts.join(" · "), Tone::Quiet);
+        say(&facts.join(" · "), Tone::Facts);
         if current.files.len() < 2 {
             return;
         }
@@ -232,7 +232,7 @@ impl Page<'_> {
                 }
             } else {
                 for (at, line) in change.lines.iter().enumerate() {
-                    for (n, code) in self.code(line, self.width, alone, language).into_iter().enumerate() {
+                    for (n, code) in self.code(line, self.width, language).into_iter().enumerate() {
                         rows.push(Row { place: Some(place(at)), other: None, starts: n == 0, body: Body::Code(code) });
                     }
                     self.notes(place(at), rows);
@@ -249,8 +249,7 @@ impl Page<'_> {
         language: Language,
         rows: &mut Vec<Row>,
     ) {
-        let half =
-            |at: Option<usize>| at.map_or(vec![], |i| self.code(&change.lines[i], self.width / 2, false, language));
+        let half = |at: Option<usize>| at.map_or(vec![], |i| self.code(&change.lines[i], self.width / 2, language));
         let mut before = half(old);
         if let (Some(first), Some(at)) = (before.first_mut(), old) {
             first.number = Some(change.lines[at].old);
@@ -273,7 +272,7 @@ impl Page<'_> {
         self.notes(main, rows);
     }
 
-    fn code(&self, line: &Line, width: usize, alone: bool, language: Language) -> Vec<Code> {
+    fn code(&self, line: &Line, width: usize, language: Language) -> Vec<Code> {
         let classes = tokens(&line.text, language);
         let mut chars: Vec<char> = line.text.chars().collect();
         let room = width.saturating_sub(GUTTER + 1).max(12);
@@ -297,7 +296,7 @@ impl Page<'_> {
                     _ => pieces.push(Piece { text: c.to_string(), token, changed }),
                 }
             }
-            Code { kind: line.kind, number: (index == 0).then_some(line.number), pieces, alone }
+            Code { kind: line.kind, number: (index == 0).then_some(line.number), pieces }
         };
         parts.into_iter().enumerate().map(part).collect()
     }

@@ -91,6 +91,8 @@ pub struct App {
     pub size: (u16, u16),
     pub quit: bool,
     pub last_mark: Vec<(usize, usize)>,
+    /// The Steps the last clearing took off the list (`clear.rs`).
+    pub last_clear: Vec<i64>,
     pub ask: Option<Ask>,
     /// A session asked to be deleted once, and when. A second ask soon after deletes it.
     pub deleting: Option<(String, Instant)>,
@@ -134,6 +136,7 @@ impl App {
             size,
             quit: false,
             last_mark: vec![],
+            last_clear: vec![],
             ask: None,
             deleting: None,
             memo: Memo::default(),
@@ -148,6 +151,7 @@ impl App {
         self.follow = false;
         self.unseen = 0;
         self.last_mark.clear();
+        self.last_clear.clear();
         if !matches!(self.focus, Focus::Settings | Focus::Menu) {
             self.leave_panel();
         }
@@ -178,6 +182,8 @@ impl App {
         // What is being typed is newer than anything read.
         let writing = self.session.comments.remove(&self.cursor).filter(|_| self.focus == Focus::Writing);
         let marks = self.last_mark.iter().filter_map(|key| self.file_key(*key)).collect::<Vec<_>>();
+        let ids = |s: &Session| s.steps.iter().map(|s| s.id).collect::<Vec<_>>();
+        let grew = ids(&session).starts_with(&ids(&self.session));
         self.session = session;
         self.cursor = anchor.and_then(|a| self.session.find(&a)).unwrap_or_else(|| {
             let steps = &self.session.steps;
@@ -189,6 +195,9 @@ impl App {
             self.session.comments.insert(self.cursor, comment);
         }
         self.last_mark = marks.iter().filter_map(|key| self.find_key(key)).collect();
+        if !grew {
+            crate::clear::renumbered(self);
+        }
         if after > before && self.session.steps.last().is_some_and(|s| s.working) {
             if self.follow && self.focus == Focus::Reader { self.newest() } else { self.unseen += after - before }
         }
@@ -288,6 +297,7 @@ impl App {
         for key in &turned {
             self.set_mark(*key, !all);
         }
+        self.last_clear.clear();
         self.last_mark = if all { vec![] } else { turned };
         let left = self.session.left_in(step);
         self.notice = Some(if all {

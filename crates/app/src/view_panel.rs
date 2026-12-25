@@ -4,6 +4,7 @@ use crate::app::{App, Focus, Tab};
 use crate::looks::{Look, Theme};
 use crate::panel::{self, Role, stop_glyph};
 use crate::text::{fit, when, width};
+use crate::tint::sizes;
 use crate::view::{Hit, Hits, Span, put, put_right, roomy};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -75,21 +76,25 @@ pub fn draw(app: &App, t: &Theme, area: Rect, buf: &mut Buffer, hits: &mut Hits)
             _ if chosen => t.mark(),
             Role::Plain if strong => t.bold(),
             Role::Plain => t.text(),
-            Role::Soft => t.quiet(),
+            Role::Soft | Role::Facts => t.quiet(),
+            Role::Done => t.text().fg(t.p.plus),
             Role::Ink => t.ink(),
             Role::Note => t.note().add_modifier(Modifier::BOLD),
         };
+        let tinted = |text: &str| if chosen { vec![(text.into(), t.mark())] } else { sizes(t, t.quiet(), text) };
         if timetable {
             put(buf, area.x + 7, y, end, &[("│".into(), if chosen { t.mark() } else { t.rule() })]);
         }
-        let stop = put_right(buf, end - 1, y, &[(line.right.clone(), style(Role::Soft))]);
+        let stop = put_right(buf, end - 1, y, &tinted(&line.right));
         let mut x = area.x;
         for (text, role) in &line.left {
             // Leading spaces are skipped, so the timetable's line shows through.
             let body = text.trim_start_matches(' ');
             x += (text.len() - body.len()) as u16;
             let room = stop.saturating_sub(x + (!line.right.is_empty()) as u16);
-            x = put(buf, x, y, stop, &[(fit(body, room, false), style(*role))]);
+            let body = fit(body, room, false);
+            let spans = if *role == Role::Facts { tinted(&body) } else { vec![(body, style(*role))] };
+            x = put(buf, x, y, stop, &spans);
         }
         if let Some(item) = line.item {
             hits.push((whole, Hit::Panel(items[item].clone())));

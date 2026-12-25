@@ -4,7 +4,7 @@ use crate::app::{App, Focus, Picking, Tab};
 use crate::config::SETTINGS;
 use crate::menu::{self, Command};
 use crate::view::{Hit, Hits};
-use crate::{overview, panel};
+use crate::{clear, overview, panel};
 use buildframe_core::{Comment, CommentState, Place};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 
@@ -120,6 +120,11 @@ fn in_panel(app: &mut App, event: KeyEvent) {
         KeyCode::Char(' ' | 'm') => {
             if let Some(item) = item {
                 panel::mark(app, item);
+            }
+        }
+        KeyCode::Char(c @ ('x' | 'X')) if app.tab == Tab::Files => {
+            if let Some(step) = item.and_then(panel::Item::step) {
+                if c == 'x' { clear::this(app, step) } else { clear::earlier(app, step) }
             }
         }
         KeyCode::Left | KeyCode::Char('h') if !app.filtering => panel::open(app, Tab::Files),

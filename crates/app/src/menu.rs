@@ -3,7 +3,7 @@
 use crate::app::{App, Ask, Focus, Picking, Tab};
 use crate::config::Setting;
 use crate::worker::Source;
-use crate::{overview, panel};
+use crate::{clear, overview, panel};
 use buildframe_core::{Commit, Place, SessionInfo};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -27,6 +27,9 @@ pub enum Command {
     Send,
     Mark,
     UndoMark,
+    ClearStep,
+    ClearEarlier,
+    BringBack,
     Follow,
     Edit,
     Commits,
@@ -53,7 +56,10 @@ pub const COMMANDS: &[(Command, &str, &str)] = &[
     (Command::DeleteComment, "Delete the unsent comment on this line", "x"),
     (Command::Send, "Send all unsent comments", "s"),
     (Command::Mark, "Mark this file reviewed, or not reviewed", "m"),
-    (Command::UndoMark, "Undo the last reviewed mark", "u"),
+    (Command::UndoMark, "Undo the last reviewed mark or clearing", "u"),
+    (Command::ClearStep, "Clear this Step from the list", "x in Steps"),
+    (Command::ClearEarlier, "Clear every Step before this one", "X in Steps"),
+    (Command::BringBack, "Bring back the cleared Steps", ""),
     (Command::Follow, "Follow the agent as it works", "f"),
     (Command::Edit, "Open this line in your editor", "e"),
     (Command::Commits, "Review a commit, or a range of them", "r"),
@@ -161,7 +167,14 @@ pub fn run(app: &mut App, command: Command) {
         Command::DeleteComment => crate::input::delete_comment(app),
         Command::Send => app.send(),
         Command::Mark => app.mark(),
-        Command::UndoMark => app.undo_mark(),
+        Command::UndoMark => {
+            if !clear::undo(app) {
+                app.undo_mark()
+            }
+        }
+        Command::ClearStep => clear::this(app, app.cursor.step),
+        Command::ClearEarlier => clear::earlier(app, app.cursor.step),
+        Command::BringBack => clear::bring_back(app),
         Command::Follow => app.toggle_follow(),
         Command::Edit => app.open_editor(),
         Command::Commits => pick_commit(app),

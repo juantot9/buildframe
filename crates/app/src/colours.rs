@@ -59,10 +59,10 @@ impl Terminal {
         let Terminal { text, ground, six: [red, green, yellow, blue, magenta, _] } = *self;
         let dark = light(ground) < light(text);
         let rgb = |c: Rgb| Color::Rgb(c.0, c.1, c.2);
-        let (added, removed) = (mix(ground, green, 0.14), mix(ground, red, 0.14));
+        let (added, removed) = (mix(ground, green, 0.2), mix(ground, red, 0.2));
         let (panel, here) = (mix(ground, text, 0.06), mix(ground, text, 0.14));
         let fills = [ground, panel, here, added, removed];
-        let word = |c| mix(ground, c, 0.32);
+        let word = |c| mix(ground, c, 0.42);
         let read = |c| rgb(readable(c, &fills, dark));
         let mark = readable(blue, &[ground], dark);
         let strong = readable(text, &[ground, panel, here, added, removed, word(green), word(red)], dark);

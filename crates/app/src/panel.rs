@@ -6,16 +6,32 @@ use buildframe_core::{CommentState, Mark, Place};
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Item {
+    /// How many Steps are cleared. Choosing it brings them back.
+    Cleared,
     Step(usize),
     Folder(usize, String),
     File(usize, usize),
     Comment(Place),
 }
 
+impl Item {
+    /// The Step this row is, or is part of.
+    pub fn step(&self) -> Option<usize> {
+        match self {
+            Item::Step(step) | Item::Folder(step, _) | Item::File(step, _) => Some(*step),
+            Item::Cleared | Item::Comment(_) => None,
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Role {
     Plain,
     Soft,
+    /// Soft, with its sizes in colour.
+    Facts,
+    /// The sign of something reviewed.
+    Done,
     Ink,
     Note,
 }
@@ -81,6 +97,9 @@ pub fn items(app: &App) -> Vec<Item> {
     let holds = |text: &str| words.split(' ').all(|w| text.to_lowercase().contains(w));
     let by_name = !words.contains('/') && app.session.steps.iter().flat_map(|s| &s.files).any(|f| holds(f.name()));
     let mut out = Vec::new();
+    if app.session.cleared > 0 && !filtered {
+        out.push(Item::Cleared);
+    }
     for (step, s) in app.session.steps.iter().enumerate() {
         let fits = |f: &usize| holds(if by_name { s.files[*f].name() } else { &s.files[*f].path });
         if filtered && !(0..s.files.len()).any(|f| fits(&f)) {
@@ -139,6 +158,7 @@ pub fn open(app: &mut App, tab: Tab) {
 
 pub fn choose(app: &mut App, item: Item) {
     let place = match item {
+        Item::Cleared => return crate::clear::bring_back(app),
         Item::Step(step) => app.first_left(step),
         Item::File(step, file) => Place::start(step, file),
         Item::Comment(place) => place,
@@ -168,7 +188,7 @@ pub fn mark(app: &mut App, item: &Item) {
                 app.session.steps[*step].folders().into_iter().find(|(n, _)| n == name).map_or(vec![], |(_, l)| l);
             app.mark_files(*step, &list);
         }
-        Item::Comment(_) => {}
+        Item::Comment(_) | Item::Cleared => {}
     }
 }
 
@@ -181,6 +201,10 @@ pub fn lines(app: &App, items: &[Item], room: u16, timetable: bool, roomy: bool)
             out.push(Line { item: Some(at), left, right })
         };
         match item {
+            Item::Cleared => {
+                let words = format!("   {} cleared", app.session.cleared);
+                add(&mut out, vec![(words, Role::Soft)], "bring back".into());
+            }
             Item::Step(step) => {
                 if at > 0 && roomy {
                     blank(&mut out);
@@ -211,7 +235,7 @@ pub fn lines(app: &App, items: &[Item], room: u16, timetable: bool, roomy: bool)
                     add(&mut out, lead.into_iter().chain([(name, Role::Plain)]).collect(), String::new());
                 }
                 let meta = if timetable { meta } else { format!("{}  {meta}", when(s.started)) };
-                add(&mut out, vec![(format!("{indent}{meta}"), Role::Soft)], String::new());
+                add(&mut out, vec![(format!("{indent}{meta}"), Role::Facts)], String::new());
             }
             Item::Folder(step, name) => {
                 let list =
@@ -231,19 +255,21 @@ pub fn lines(app: &App, items: &[Item], room: u16, timetable: bool, roomy: bool)
                 let f = &s.files[*file];
                 let who =
                     if matches!(f.author.short(), "shell" | "shared" | "unknown") { f.author.short() } else { "" };
+                let right = if who.is_empty() { f.size_words() } else { format!("{who}  {}", f.size_words()) };
+                let mark = if app.session.is_reviewed(*step, *file) { Role::Done } else { Role::Soft };
                 let indent = " ".repeat(if timetable { 9 } else { 3 } + if s.by_folder() { 2 } else { 0 });
-                let space = room.saturating_sub(width(&indent) + 3 + if who.is_empty() { 0 } else { width(who) + 2 });
+                let space = room.saturating_sub(width(&indent) + 3 + width(&right) + 2);
                 let (name, folder) = named(&f.path, space);
                 // Under a folder's own row the folder is already said.
                 let folder = if s.by_folder() { String::new() } else { folder };
                 add(
                     &mut out,
                     vec![
-                        (format!("{indent}{} ", file_glyph(app, *step, *file)), Role::Soft),
+                        (format!("{indent}{} ", file_glyph(app, *step, *file)), mark),
                         (name, Role::Plain),
                         (folder, Role::Soft),
                     ],
-                    who.into(),
+                    right,
                 );
             }
             Item::Comment(place) => {

@@ -1,6 +1,7 @@
 //! Sessions, Steps, storage and Git. The app and the bridge go through this crate
 //! and never touch the database or Git themselves.
 
+mod clear;
 mod commits;
 mod compose;
 mod diff;

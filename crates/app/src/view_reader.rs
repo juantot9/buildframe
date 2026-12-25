@@ -6,6 +6,7 @@ use crate::geometry::Geometry;
 use crate::looks::{Look, Theme};
 use crate::panel::{file_glyph, left_words, named};
 use crate::text::{fit, width};
+use crate::tint::sizes;
 use crate::view::{Hit, Hits, Span, bar, put, put_right};
 use buildframe_core::LineKind;
 use ratatui::buffer::Buffer;
@@ -63,7 +64,7 @@ fn tone_style(t: &Theme, tone: Tone) -> Style {
     match tone {
         Tone::Title => t.bold(),
         Tone::Text => t.text(),
-        Tone::Quiet => t.quiet(),
+        Tone::Quiet | Tone::Facts => t.quiet(),
         Tone::Note => t.note().add_modifier(Modifier::BOLD),
     }
 }
@@ -80,7 +81,11 @@ fn draw_row(app: &App, t: &Theme, row: &Row, area: Rect, buf: &mut Buffer) {
             if on_line {
                 put(buf, x, y, end, &[("▌".into(), t.ink())]);
             }
-            put(buf, x + 2, y, end, &[(text.clone(), tone_style(t, *tone))]);
+            if *tone == Tone::Facts {
+                put(buf, x + 2, y, end, &sizes(t, t.quiet(), text));
+            } else {
+                put(buf, x + 2, y, end, &[(text.clone(), tone_style(t, *tone))]);
+            }
         }
         Body::Label(text) => {
             let next = put(
@@ -99,13 +104,22 @@ fn draw_row(app: &App, t: &Theme, row: &Row, area: Rect, buf: &mut Buffer) {
         }
         Body::FileHead(file) => {
             let f = &step.files[*file];
-            let size = put_right(buf, end, y, &[(f.size_words(), t.quiet())]);
+            if !t.bare() {
+                buf.set_style(Rect::new(x, y, area.width, 1), Style::new().bg(t.p.panel));
+            }
+            let size = put_right(buf, end.saturating_sub(1), y, &sizes(t, t.quiet(), &f.size_words()));
             let about = f.author.words().map(|w| format!("   {w}")).unwrap_or_default();
             let done = if app.session.is_reviewed(app.cursor.step, *file) { "✓ " } else { "" };
             let path = fit(&f.path, size.saturating_sub(x + 6), true);
             let room = size.saturating_sub(x + 6 + width(&path));
             let style = if t.look == Look::Edition { t.bold().add_modifier(Modifier::UNDERLINED) } else { t.bold() };
-            put(buf, x + 2, y, size, &[(done.into(), t.quiet()), (path, style), (fit(&about, room, false), t.quiet())]);
+            put(
+                buf,
+                x + 2,
+                y,
+                size,
+                &[(done.into(), Style::new().fg(t.p.plus)), (path, style), (fit(&about, room, false), t.quiet())],
+            );
         }
         Body::Share(name, list, folder) => {
             let folder = *folder;
@@ -126,7 +140,7 @@ fn draw_row(app: &App, t: &Theme, row: &Row, area: Rect, buf: &mut Buffer) {
             let bar_x = end.min(x + 116).saturating_sub(cells as u16);
             put(buf, bar_x, y, end, &bar(t, size, most.unwrap_or(1), cells, false));
             let words = if folder { format!("+{} −{}", size.0, size.1) } else { step.files[list[0]].size_words() };
-            let stop = put_right(buf, bar_x.saturating_sub(2), y, &[(words, t.quiet())]);
+            let stop = put_right(buf, bar_x.saturating_sub(2), y, &sizes(t, t.quiet(), &words));
             let (glyph, more) = if folder {
                 ("▸", format!("   {} left", left_words(app, app.cursor.step, list)))
             } else {
@@ -187,7 +201,7 @@ fn draw_row(app: &App, t: &Theme, row: &Row, area: Rect, buf: &mut Buffer) {
 fn draw_code(t: &Theme, line: &Code, area: Rect, (on_line, active): (bool, bool), buf: &mut Buffer) {
     let (x, y, end) = (area.x, area.y, area.right());
     let rest = area.width.saturating_sub(6);
-    if on_line && (line.alone || line.kind == LineKind::Context) {
+    if on_line && line.kind == LineKind::Context {
         buf.set_style(Rect::new(x + 6, y, rest, 1), t.here());
     }
     let fill = match line.kind {
@@ -196,13 +210,17 @@ fn draw_code(t: &Theme, line: &Code, area: Rect, (on_line, active): (bool, bool)
         LineKind::Context => None,
     };
     if let Some(fill) = fill {
-        buf.set_style(Rect::new(x + 6, y, if line.alone { rest.min(3) } else { rest }, 1), Style::new().bg(fill));
+        buf.set_style(Rect::new(x + 6, y, rest, 1), Style::new().bg(fill));
     }
     // Only one place on screen wears the filled mark: where the keys go.
     let number_style = match (on_line, active) {
         (true, true) => t.mark(),
         (true, false) => t.bold().patch(t.here()),
-        _ => t.quiet(),
+        _ => match line.kind {
+            LineKind::Added => Style::new().fg(t.p.plus),
+            LineKind::Removed => Style::new().fg(t.p.minus),
+            LineKind::Context => t.quiet(),
+        },
     };
     let number = line.number.map(|n| format!("{n:>5} ")).unwrap_or_else(|| "      ".into());
     put(buf, x, y, end, &[(number, number_style)]);

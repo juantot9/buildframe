@@ -30,7 +30,7 @@ Then in Claude Code, with the path of this folder:
 
 Start a new session and run `/buildframe`, or `/buildframe always` to record every session in that folder. In another pane, in the same repository, run `bframe`.
 
-`bframe --git` shows what Git has not committed, with no agent. `bframe main..HEAD`, or any commit or range Git understands, reviews commits: each one is a Step. In the app, `r` picks commits from a list. Comments on commits or uncommitted changes go to an open session in the same repository. In the app, the bottom line shows the useful keys and `?` finds everything.
+`bframe --git` shows what Git has not committed, with no agent. `bframe main..HEAD`, or any commit or range Git understands, reviews commits: each one is a Step. In the app, `r` picks commits from a list. Comments on commits or uncommitted changes go to an open session in the same repository. In the Steps list, `x` clears a Step and `X` every Step before it; nothing is deleted, and `u` undoes it. In the app, the bottom line shows the useful keys and `?` finds everything.
 
 If Claude Code says BuildFrame is not installed, check that `bframe --version` prints 0.2 or later in a new terminal.
 

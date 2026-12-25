@@ -47,6 +47,12 @@ Approved by the owner on 2026-12-21. The prototype in `prototypes/main-screen` a
 - Every list names a file the same way: its name, then its folder in quiet. Filtering keeps the same shape.
 - The default theme is made from the terminal's own colours.
 
+## Daily use: what the owner asked for
+
+- More colour in a Step: sizes are green and red everywhere, a new or deleted file is filled like any other change, and each file's name sits on a band.
+- Steps can be cleared from the list. They are hidden, not deleted, and never while a comment on them is unfinished.
+- In Claude Code, being recorded is one dim word in the footer. Only a problem gets its own line.
+
 ## Decision
 
 - **Screen:** round 2's, with the changes above. The owner: "I really like its potential", and "the rest is pretty good and useful".

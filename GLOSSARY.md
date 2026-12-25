@@ -3,11 +3,13 @@
 Use these words in the interface, the code and the docs.
 
 - **Session**: one conversation in a harness, recorded for one repository. It keeps its identity when the harness resumes it.
+- **Pinned**: the user's mark on a Session that keeps it from being deleted automatically with old ones.
 - **Step**: the changes made after one user message, up to the next one. A message from BuildFrame is a Step even if no code changes.
 - **Your edits**: a Step holding changes the user made between agent turns.
 - **Outside this session**: a Step holding changes found when a Session reconnects. They are not credited to anyone.
 - **Shared change**: a change made while two Sessions were editing the same file. BuildFrame does not guess whose it is.
 - **Unknown author**: the label for a change BuildFrame cannot credit to the agent, the user or a shell command it saw.
+- **Cleared**: a Step the user took off the list. Nothing is deleted, and it can be brought back.
 - **Change**: one edited region in one file. "Next change" moves through these.
 - **Comment**: a note on a line. It follows the line; if the code changes, it is marked "code changed" and keeps the original.
 - **Message**: one or more Comments, or a question, sent to the agent together.

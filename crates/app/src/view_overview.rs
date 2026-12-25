@@ -5,6 +5,7 @@ use crate::looks::Theme;
 use crate::overview::{cell, rows, size};
 use crate::panel::named;
 use crate::text::{fit, when, wrap};
+use crate::tint;
 use crate::view::{Hit, Hits, bar, facts, put, put_right};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -23,7 +24,7 @@ pub fn draw(app: &App, t: &Theme, area: Rect, buf: &mut Buffer, hits: &mut Hits)
     );
     let mut y = 1;
     for part in wrap(&facts(app), area.width as usize) {
-        put(buf, area.x, y, end, &[(part, t.quiet())]);
+        put(buf, area.x, y, end, &tint::sizes(t, t.quiet(), &part));
         y += 1;
     }
     y += 1;
@@ -116,7 +117,7 @@ pub fn draw(app: &App, t: &Theme, area: Rect, buf: &mut Buffer, hits: &mut Hits)
                 buf,
                 sizes_end,
                 y,
-                &[(format!("{:>6} {:>6}", format!("+{}", total.0), format!("−{}", total.1)), t.quiet())],
+                &tint::sizes(t, t.quiet(), &format!("{:>6} {:>6}", format!("+{}", total.0), format!("−{}", total.1))),
             );
         }
         if cells > 0 {
