@@ -8,6 +8,8 @@ let child: Child | undefined
 let submitted: string | undefined
 let ownTurn: string | undefined
 let turnRunning = false
+/** The bridge answered and is still there. */
+let recording = false
 /** Counts the waits for the bridge's `go`, to tell them apart. */
 let settles = 0
 const waiting = new Map<number, () => void>()
@@ -36,6 +38,13 @@ async function tell($: EngineInterface, message: Record<string, unknown>): Promi
   } catch {
     child = undefined
   }
+}
+
+/** Being recorded is one dim word in the footer. Only what needs the person gets a line of its own. */
+function showRecording($: EngineInterface, on: boolean): void {
+  recording = on
+  $.ui.status(undefined)
+  $.ui.invalidate('ui.render')
 }
 
 /** A terminal opened before the install does not have its folder on the PATH, so the usual ones are tried too. */
@@ -89,7 +98,7 @@ async function connect($: EngineInterface): Promise<string | undefined> {
 async function disconnect($: EngineInterface): Promise<void> {
   const token = child
   child = undefined
-  $.ui.status(undefined)
+  showRecording($, false)
   // Closing its input lets the bridge save and leave by itself.
   if (token !== undefined) await $.process.end({ token }).catch(() => undefined)
 }
@@ -111,7 +120,8 @@ async function listen($: EngineInterface, token: Child): Promise<void> {
   for (const go of waiting.values()) go()
   if (child === token) {
     child = undefined
-    $.ui.status('BuildFrame stopped recording · /buildframe')
+    showRecording($, false)
+    $.ui.status('stopped recording · /buildframe')
   }
 }
 
@@ -120,7 +130,7 @@ function hear(
   message: { type: string; id: number; text: string; why: string; protocol?: number },
 ): void {
   if (message.type === 'ready') {
-    $.ui.status('● BuildFrame')
+    showRecording($, true)
     // A bframe from before this plugin still records, but not all of it: say so rather than fail quietly.
     if ((message.protocol ?? 0) < PROTOCOL) {
       $.ui.toast('BuildFrame: bframe is older than its Claude Code plugin. Update bframe, then start a new session.')
@@ -185,6 +195,10 @@ export const register: Register = on => {
     )
     return {}
   })
+
+  on('ui.render', { component: 'SessionMode' }, ($, e, next) =>
+    recording ? next({ ...e, props: { ...e.props, modes: [...e.props.modes, 'bframe'] } }) : next(e),
+  ).catch(($, e, next) => next(e))
 
   on('prompt.submit', async ($, e, next) => {
     if (turnRunning && e.origin?.kind !== 'plugin') await tell($, { type: 'typed', text: e.text })
