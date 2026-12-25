@@ -312,3 +312,25 @@ fn a_repository_without_commits_works() {
     std::fs::write(fresh.join("first.txt"), "hello\n").unwrap();
     assert_eq!(Project::open(&fresh, &desk.home).unwrap().uncommitted().unwrap().steps[0].files.len(), 1);
 }
+
+#[test]
+fn a_window_reads_again_for_what_it_shows_and_not_for_a_heartbeat() {
+    let desk = Desk::new();
+    let mut recorder = desk.recorder("s");
+    edit_turn(&desk, &mut recorder, "First", "one\n");
+    let mut window = desk.project();
+    assert!(window.changed(), "the first look reads");
+    assert!(!window.changed());
+    // The bridge says it is alive every 2 seconds: nothing on screen changes.
+    recorder.beat().unwrap();
+    assert!(!window.changed());
+    desk.comment("s", "Why?", 0);
+    assert!(window.changed(), "a comment is shown");
+    assert!(!window.changed());
+    edit_turn(&desk, &mut recorder, "Second", "two\n");
+    assert!(window.changed(), "a Step is shown");
+    // The session closes: it is no longer alive.
+    drop(recorder);
+    assert!(window.changed());
+    assert!(!window.changed());
+}

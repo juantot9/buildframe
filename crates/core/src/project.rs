@@ -9,12 +9,24 @@ use rusqlite::{Connection, OptionalExtension};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+/// A session stops being alive when its bridge stops beating, which writes nothing: so it is asked about.
+const ALIVE_CHECK: Duration = Duration::from_secs(1);
+
+/// What a window last read, to tell when to read again.
+struct Seen {
+    data_version: i64,
+    changes: i64,
+    alive: Vec<String>,
+    at: Instant,
+}
 
 pub struct Project {
     pub(crate) db: Connection,
     pub(crate) camera: Camera,
     root: PathBuf,
-    version: i64,
+    seen: Option<Seen>,
     diffs: HashMap<(String, String), Rc<Vec<FileChange>>>,
     pub(crate) texts: HashMap<(String, String), Option<Rc<str>>>,
 }
@@ -40,17 +52,37 @@ impl Project {
         let root = git::root(folder)?;
         let db = store::open(home)?;
         let camera = Camera::new(&root, home)?;
-        Ok(Project { db, camera, root, version: -1, diffs: HashMap::new(), texts: HashMap::new() })
+        Ok(Project { db, camera, root, seen: None, diffs: HashMap::new(), texts: HashMap::new() })
     }
 
     pub fn root(&self) -> &Path {
         &self.root
     }
 
-    /// True when another process wrote since the last time this was asked.
+    /// True when what a window shows may have changed since the last time this was asked: what was
+    /// recorded, or which sessions are alive. A bridge's heartbeat alone is neither. Cheap enough to
+    /// ask many times a second.
     pub fn changed(&mut self) -> bool {
-        let version = self.db.query_row("pragma data_version", [], |r| r.get(0)).unwrap_or(self.version);
-        std::mem::replace(&mut self.version, version) != version
+        let data_version = self.db.query_row("pragma data_version", [], |r| r.get(0)).unwrap_or(-1);
+        if let Some(seen) = &self.seen
+            && seen.data_version == data_version
+            && seen.at.elapsed() < ALIVE_CHECK
+        {
+            return false;
+        }
+        let changes = self.db.query_row("select count from changes", [], |r| r.get(0)).unwrap_or(-1);
+        let alive = self.alive().unwrap_or_default();
+        let same = self.seen.as_ref().is_some_and(|s| s.changes == changes && s.alive == alive);
+        self.seen = Some(Seen { data_version, changes, alive, at: Instant::now() });
+        !same
+    }
+
+    /// The sessions of this repository whose bridge was heard from lately.
+    fn alive(&self) -> Result<Vec<String>> {
+        let sql = "select id from sessions where root = ?1 and open = 1 and seen > ?2 order by id";
+        let mut query = self.db.prepare_cached(sql)?;
+        let rows = query.query_map(rusqlite::params![self.root.to_string_lossy(), now() - ALIVE_FOR], |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     /// The recorded sessions of this repository, the latest first.

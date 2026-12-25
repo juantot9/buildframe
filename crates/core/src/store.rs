@@ -69,6 +69,31 @@ const CHANGES: &[&str] = &[
     "
     alter table sessions add column pinned integer not null default 0;
 ",
+    // What windows compare to know when to read again. Any write moves SQLite's data_version, a
+    // bridge's heartbeat (sessions.seen) every 2 seconds included; this counts only what is shown.
+    "
+    create table changes(count integer not null);
+    insert into changes values(0);
+    create trigger sessions_added after insert on sessions begin update changes set count = count + 1; end;
+    create trigger sessions_changed after update of id, harness, root, created, last, open, tree, pinned on sessions
+        begin update changes set count = count + 1; end;
+    create trigger sessions_gone after delete on sessions begin update changes set count = count + 1; end;
+    create trigger steps_added after insert on steps begin update changes set count = count + 1; end;
+    create trigger steps_changed after update on steps begin update changes set count = count + 1; end;
+    create trigger steps_gone after delete on steps begin update changes set count = count + 1; end;
+    create trigger credits_added after insert on credits begin update changes set count = count + 1; end;
+    create trigger credits_changed after update on credits begin update changes set count = count + 1; end;
+    create trigger credits_gone after delete on credits begin update changes set count = count + 1; end;
+    create trigger messages_added after insert on messages begin update changes set count = count + 1; end;
+    create trigger messages_changed after update on messages begin update changes set count = count + 1; end;
+    create trigger messages_gone after delete on messages begin update changes set count = count + 1; end;
+    create trigger comments_added after insert on comments begin update changes set count = count + 1; end;
+    create trigger comments_changed after update on comments begin update changes set count = count + 1; end;
+    create trigger comments_gone after delete on comments begin update changes set count = count + 1; end;
+    create trigger reviewed_added after insert on reviewed begin update changes set count = count + 1; end;
+    create trigger reviewed_changed after update on reviewed begin update changes set count = count + 1; end;
+    create trigger reviewed_gone after delete on reviewed begin update changes set count = count + 1; end;
+",
 ];
 
 pub fn open(home: &Path) -> Result<Connection> {
