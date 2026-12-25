@@ -63,9 +63,9 @@ fn a_whole_session_over_lines() {
     let repo = adapter.repo();
     adapter.tell(json!({ "type": "hello", "harness": "claude", "session": "s", "cwd": repo }));
     assert_eq!(adapter.hear(), json!({ "type": "ready", "known": false }));
-    adapter.tell(json!({ "type": "turn-start", "text": "Change it" }));
-    // An agent needs a second or more to think before its first edit.
-    adapter.wait_for(|session| !session.steps.is_empty());
+    adapter.tell(json!({ "type": "turn-start", "id": 6, "text": "Change it" }));
+    // Once the turn's first picture is taken, the agent may edit at once.
+    assert_eq!(adapter.hear(), json!({ "type": "go", "id": 6 }));
     std::fs::write(repo.join("a.txt"), "two\n").unwrap();
     adapter.tell(json!({ "type": "edited", "path": repo.join("a.txt") }));
     adapter.tell(json!({ "type": "something-newer", "than": "us" }));

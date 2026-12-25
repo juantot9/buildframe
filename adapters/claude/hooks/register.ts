@@ -8,7 +8,8 @@ let child: Child | undefined
 let submitted: string | undefined
 let ownTurn: string | undefined
 let turnRunning = false
-let shellCalls = 0
+/** Counts the waits for the bridge's `go`, to tell them apart. */
+let settles = 0
 const waiting = new Map<number, () => void>()
 
 const RECORDED = 'recorded'
@@ -178,7 +179,8 @@ export const register: Register = on => {
     turnRunning = true
     ownTurn = submitted !== undefined && e.text === submitted ? e.turnId : undefined
     if (ownTurn !== undefined) submitted = undefined
-    await tell($, { type: 'turn-start', text: e.text })
+    // The turn's first picture comes before the agent works, or its first edit would count as the person's.
+    await settled($, { type: 'turn-start', text: e.text })
     return next(e)
   })
 
@@ -222,12 +224,17 @@ export const register: Register = on => {
   }).catch(($, e, next) => next(e))
 }
 
-/** What changes after this belongs to the command, so the picture comes first. It never waits for long. */
+/** What changes after this belongs to the command, so the picture comes first. */
 async function beforeShell($: EngineInterface, command: string): Promise<void> {
+  await settled($, { type: 'shell-start', command })
+}
+
+/** Tells the bridge and waits until it has taken its picture. It never waits for long. */
+async function settled($: EngineInterface, message: Record<string, unknown>): Promise<void> {
   if (child === undefined) return
-  const id = ++shellCalls
+  const id = ++settles
   const ready = new Promise<void>(done => waiting.set(id, done))
-  await tell($, { type: 'shell-start', id, command })
+  await tell($, { ...message, id })
   await Promise.race([ready, $.clock.sleep(500)])
   waiting.delete(id)
 }

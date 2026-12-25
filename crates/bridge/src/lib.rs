@@ -4,7 +4,7 @@
 //! | From the adapter | Carries |
 //! |---|---|
 //! | `hello` | `harness`, `session`, `cwd` |
-//! | `turn-start` | `text` |
+//! | `turn-start` | `text`, and an `id`: wait for `go` with it before the agent works |
 //! | `edited` | `path`, after the agent's own edit tool wrote a file |
 //! | `shell-start` | `id`, `command`; wait for `go` with the same `id` |
 //! | `shell-end` | |
@@ -89,7 +89,11 @@ impl Bridge {
                 Err(Error::Git(why)) => eprintln!("bframe: {why}"),
                 other => other?,
             }
-            if value["type"] == "shell-start" {
+            // The picture is taken: what changes next belongs to the command, or to the turn. An agent
+            // that edited before its turn's first picture would have its change counted as the person's.
+            // An adapter older than the turn's `id` does not wait for this `go`, so it gets none.
+            let turn = value["type"] == "turn-start" && value.get("id").is_some();
+            if value["type"] == "shell-start" || turn {
                 replies.push(json!({ "type": "go", "id": value["id"] }));
             }
         }
