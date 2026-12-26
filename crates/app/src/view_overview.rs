@@ -1,14 +1,13 @@
 //! Draws everything the session changed as one table.
 
 use crate::app::App;
+use crate::canvas::{Buffer, Rect};
 use crate::looks::Theme;
 use crate::overview::{cell, rows, size};
 use crate::panel::named;
 use crate::text::{fit, when, wrap};
 use crate::tint;
 use crate::view::{Hit, Hits, bar, facts, put, put_right};
-use ratatui::buffer::Buffer;
-use ratatui::layout::Rect;
 
 pub fn draw(app: &App, t: &Theme, area: Rect, buf: &mut Buffer, hits: &mut Hits) {
     let end = area.right();

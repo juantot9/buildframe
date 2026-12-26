@@ -6,18 +6,22 @@
 //! (`App::refresh`). Sending happens only after the comment was left, so it is saved before it is sent.
 
 use crate::app::App;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 const PAUSE: Duration = Duration::from_millis(300);
 
 impl App {
     /// The comment under the cursor changed; it is saved after a pause in typing.
     pub fn typed(&mut self) {
-        self.typing = Some(Instant::now());
+        self.typing = Some(self.now());
+    }
+    /// How long until what was typed is due to be saved.
+    pub fn save_due(&self) -> Option<Duration> {
+        self.typing.map(|since| PAUSE.saturating_sub(self.since(since)))
     }
     /// Saves the comment if the person stopped typing a moment ago.
     pub fn save_after_pause(&mut self) {
-        if self.typing.is_some_and(|since| since.elapsed() >= PAUSE) {
+        if self.typing.is_some_and(|since| self.since(since) >= PAUSE) {
             self.save_typed();
         }
     }

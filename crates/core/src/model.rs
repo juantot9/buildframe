@@ -10,6 +10,9 @@ pub enum LineKind {
     Removed,
 }
 
+/// What a tab looks like on screen.
+pub const TAB: &str = "    ";
+
 #[derive(Clone, PartialEq, Debug)]
 pub struct Line {
     pub kind: LineKind,
@@ -17,9 +20,32 @@ pub struct Line {
     pub number: usize,
     /// Its number before the Step.
     pub old: usize,
+    /// As it is shown: a tab is four spaces.
     pub text: String,
+    /// The characters of `text` where a tab was.
+    pub tabs: Vec<usize>,
     /// Characters that changed, when this line replaces another one.
     pub changed: Option<(usize, usize)>,
+}
+
+impl Line {
+    /// These characters of `text` as the file has them, with its tabs.
+    pub fn source(&self, from: usize, to: usize) -> String {
+        let mut out = String::new();
+        let mut skip = 0;
+        for (at, c) in self.text.chars().enumerate().take(to).skip(from) {
+            if at < skip {
+                continue;
+            }
+            if self.tabs.contains(&at) && to >= at + TAB.len() {
+                skip = at + TAB.len();
+                out.push('\t');
+            } else {
+                out.push(c);
+            }
+        }
+        out
+    }
 }
 
 #[derive(Clone, PartialEq, Debug)]

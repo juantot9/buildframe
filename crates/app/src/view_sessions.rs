@@ -1,13 +1,12 @@
 //! The list of recorded sessions: switch to one, pin it, or delete it.
 
 use crate::app::App;
+use crate::canvas::{Buffer, Rect};
 use crate::looks::Theme;
 use crate::menu::{self, Entry};
 use crate::text::{fit, when};
 use crate::view::{Hit, Hits, put, put_right};
 use crate::view_windows::window;
-use ratatui::buffer::Buffer;
-use ratatui::layout::Rect;
 
 /// The line under the search: how long sessions are kept, or what deleting one means.
 fn summary(app: &App) -> (String, bool) {

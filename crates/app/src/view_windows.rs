@@ -1,15 +1,13 @@
 //! Windows over the page: the menu and the settings.
 
 use crate::app::{App, Picking};
+use crate::canvas::{Buffer, Rect};
 use crate::config::{SETTINGS, Setting};
 use crate::looks::Theme;
 use crate::menu;
 use crate::text::{fit, wrap};
 use crate::view::{Hit, Hits, put, put_right};
-use ratatui::buffer::Buffer;
-use ratatui::layout::Rect;
-use ratatui::style::Style;
-use ratatui::widgets::{Block, Widget};
+use opentui::style::Style;
 
 /// `fade` quiets the page, so cut-off code does not compete. Settings leave it, to show their effect.
 pub fn window(app: &App, t: &Theme, title: &str, size: (u16, u16), fade: bool, buf: &mut Buffer) -> Rect {
@@ -24,20 +22,20 @@ pub fn window(app: &App, t: &Theme, title: &str, size: (u16, u16), fade: bool, b
     };
     let style = if t.bare() { t.base() } else { t.text().bg(t.p.panel) };
     if fade {
-        let faded = if t.bare() { Style::reset().patch(t.quiet()) } else { Style::reset().fg(t.p.rule).bg(t.p.ground) };
+        let faded = if t.bare() { t.quiet() } else { Style::new().fg(t.p.rule).bg(t.p.ground) };
         for y in 0..bottom {
             for x in 0..w {
-                buf[(x, y)].set_style(faded);
+                buf[(x, y)].restyle(faded);
             }
         }
     }
     for y in area.y..area.bottom() {
         for x in area.x..area.right() {
-            buf[(x, y)].reset();
-            buf[(x, y)].set_style(style);
+            buf[(x, y)].clear();
+            buf[(x, y)].restyle(style);
         }
     }
-    Block::bordered().border_style(if t.bare() { t.text() } else { t.rule().bg(t.p.panel) }).render(area, buf);
+    buf.border(area, if t.bare() { t.text() } else { t.rule().bg(t.p.panel) });
     if !title.is_empty() {
         put(buf, area.x + 2, area.y, area.right() - 2, &[(format!(" {title} "), t.bold())]);
     }

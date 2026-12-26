@@ -1,15 +1,14 @@
 //! The commit picker: find a commit by any of its columns, and see a range before choosing it.
 
 use crate::app::{App, Picking};
+use crate::canvas::{Buffer, Rect};
 use crate::looks::Theme;
 use crate::menu::{self, Entry};
 use crate::text::{day, fit, width};
 use crate::view::{Hit, Hits, Span, put};
 use crate::view_windows::window;
 use buildframe_core::Commit;
-use ratatui::buffer::Buffer;
-use ratatui::layout::Rect;
-use ratatui::style::{Modifier, Style};
+use opentui::style::Style;
 
 /// The rows from the oldest end to the newest, as they appear in the list (newest first).
 pub fn range(app: &App) -> Option<(usize, usize)> {
@@ -59,7 +58,7 @@ fn cell(text: &str, room: u16, query: &str, style: Style) -> Vec<Span> {
     let marked = found(&text, query);
     let mut out: Vec<Span> = Vec::new();
     for (c, hit) in text.chars().zip(marked) {
-        let style = if hit { style.add_modifier(Modifier::BOLD | Modifier::UNDERLINED) } else { style };
+        let style = if hit { style.bold().underline() } else { style };
         match out.last_mut() {
             Some((last, s)) if *s == style => last.push(c),
             _ => out.push((c.to_string(), style)),

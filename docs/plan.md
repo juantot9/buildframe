@@ -12,6 +12,8 @@ Done:
 - [x] Tests on macOS, Linux and Windows
 - [x] Commits and ranges as Steps, from the command line or a picker; their comments go to an open session
 - [x] A Steps list that stays short by itself
+- [x] The app on OpenTUI (it began on ratatui): comments are edited with a real cursor, words and undo
+- [x] Code is selected and copied with the mouse
 - [x] Pin and delete sessions; old ones and the pictures only they used are cleaned up after 30 days, or as set
 
 Left before the week of daily use:
@@ -35,7 +37,8 @@ Each stage is used daily before the next one starts.
    - Settings that apply at once, including inline or side by side, and themes from a file.
 2. **Coming back.** What changed since I last looked, and search inside the diff.
 3. **Live.** Follow the agent as it edits, and `bframe show`.
-4. **Everywhere.** Pi, Codex and OpenCode; `bframe setup` and `bframe doctor`; Homebrew, install script, WinGet and npm. **First public release.**
+4. **Everywhere.** Pi, Codex and OpenCode; `bframe setup` and `bframe doctor`; Homebrew, install script, WinGet and npm. The program holds OpenTUI's library and
+   its FFmpeg (LGPL), so a release ships their notices. **First public release.**
 5. **Plans.**
 
 Later: hide whitespace, and fold tests and generated files with a visible count.
@@ -48,7 +51,9 @@ lasting Reviewed marks, Comments that are never lost, and no required multiplexe
 
 - **core**: Sessions, Steps, storage (SQLite) and Git.
 - **bridge**: what Adapters use, as JSON lines over stdin and stdout.
-- **app**: the terminal interface. It never touches Git or the database directly.
+- **app**: the terminal interface, on OpenTUI. It never touches Git or the database directly.
+  The screens draw on a grid of our own (`canvas.rs`), so they need no terminal; `screen.rs` is
+  the only place that joins them to OpenTUI's events, timers and frames.
 
 Every process opens the same SQLite file. Pictures of the working tree are Git
 trees in our own folder, taken at each turn's start and end and around shell

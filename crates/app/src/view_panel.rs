@@ -1,15 +1,13 @@
 //! Draws the panel, and its one-line version for narrow panes.
 
 use crate::app::{App, Focus, Tab};
+use crate::canvas::{Buffer, Rect};
 use crate::looks::{Look, Theme};
 use crate::panel::{self, stop_glyph};
 use crate::panel_lines::{self, Role};
 use crate::text::{fit, when, width};
 use crate::tint::sizes;
 use crate::view::{Hit, Hits, Span, put, put_right, roomy};
-use ratatui::buffer::Buffer;
-use ratatui::layout::Rect;
-use ratatui::style::Modifier;
 
 pub fn draw(app: &App, t: &Theme, area: Rect, buf: &mut Buffer, hits: &mut Hits) {
     let end = area.right();
@@ -18,7 +16,7 @@ pub fn draw(app: &App, t: &Theme, area: Rect, buf: &mut Buffer, hits: &mut Hits)
     // The open list is a filled label: strong while the keys go to it, soft while they go to the code.
     let tab = |tab: Tab| match (app.tab == tab, focused) {
         (true, true) => t.mark(),
-        (true, false) if t.bare() => t.bold().add_modifier(Modifier::UNDERLINED),
+        (true, false) if t.bare() => t.bold().underline(),
         (true, false) => t.bold().patch(t.here()),
         _ => t.quiet(),
     };
@@ -80,7 +78,7 @@ pub fn draw(app: &App, t: &Theme, area: Rect, buf: &mut Buffer, hits: &mut Hits)
             Role::Soft | Role::Facts => t.quiet(),
             Role::Done => t.text().fg(t.p.plus),
             Role::Ink => t.ink(),
-            Role::Note => t.note().add_modifier(Modifier::BOLD),
+            Role::Note => t.note().bold(),
         };
         let tinted = |text: &str| if chosen { vec![(text.into(), t.mark())] } else { sizes(t, t.quiet(), text) };
         if timetable {
@@ -125,7 +123,7 @@ pub fn stops(app: &App, t: &Theme, area: Rect, buf: &mut Buffer) {
     }
     let end = area.right() - 1;
     while spans.iter().map(|s| width(&s.0)).sum::<u16>() > end.saturating_sub(2) && spans.len() > 1 {
-        spans.remove(0);
+        spans.drain(..1);
     }
     put(buf, area.x + 2, area.y, end, &spans);
 }

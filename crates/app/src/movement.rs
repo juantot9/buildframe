@@ -37,10 +37,15 @@ impl App {
         (Self::row_of(rows, self.cursor) as i32 - self.screen_row).clamp(0, self.highest_top(rows))
     }
 
+    /// The first row on screen now, while the page glides too.
+    pub fn first_shown(&self, rows: &[Row]) -> usize {
+        (self.top(rows) + self.lag().round() as i32).clamp(0, self.highest_top(rows)) as usize
+    }
+
     /// How many rows the drawing still lags behind the real position.
     pub fn lag(&self) -> f64 {
         self.glide.map_or(0.0, |g| {
-            let left = 1.0 - (g.start.elapsed().as_secs_f64() / GLIDE.as_secs_f64()).min(1.0);
+            let left = 1.0 - (self.since(g.start).as_secs_f64() / GLIDE.as_secs_f64()).min(1.0);
             g.rows * left.powi(3)
         })
     }
@@ -56,7 +61,7 @@ impl App {
         let far = self.height() as f64;
         let rows = (before.top - self.top(&self.rows()) as f64).clamp(-far, far);
         if rows.abs() >= 2.0 {
-            self.glide = Some(Glide { rows, start: Instant::now() });
+            self.glide = Some(Glide { rows, start: self.now() });
         }
     }
 

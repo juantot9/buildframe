@@ -2,7 +2,7 @@
 
 use crate::looks::Theme;
 use crate::view::Span;
-use ratatui::style::Style;
+use opentui::style::Style;
 
 /// The same words, with every size in its colour and the rest in `base`. Nothing changed stays quiet.
 pub fn sizes(t: &Theme, base: Style, text: &str) -> Vec<Span> {

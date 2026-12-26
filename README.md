@@ -11,8 +11,11 @@ You need Git, [Rust](https://rustup.rs) and Claude Code 2.1.336 or later. On Win
 ```bash
 git clone -b next https://github.com/juantot9/buildframe
 cd buildframe
+cargo setup
 cargo install --path crates/app
 ```
+
+`cargo setup` downloads the library that draws the screen, [OpenTUI](https://opentui.com), from its GitHub release and checks it. On Linux it needs `unzip`. Run it again when an update asks for it.
 
 If you used the first BuildFrame, remove it: it has the same command names. Its saved reviews stay where they are.
 
@@ -30,7 +33,7 @@ Then in Claude Code, with the path of this folder:
 
 Start a new session and run `/buildframe`, or `/buildframe always` to record every session in that folder. In another pane, in the same repository, run `bframe`.
 
-`bframe --git` shows what Git has not committed, with no agent. `bframe main..HEAD`, or any commit or range Git understands, reviews commits: each one is a Step. In the app, `r` picks commits from a list. Comments on commits or uncommitted changes go to an open session in the same repository. In the app, the bottom line shows the useful keys and `?` finds everything.
+`bframe --git` shows what Git has not committed, with no agent. `bframe main..HEAD`, or any commit or range Git understands, reviews commits: each one is a Step. In the app, `r` picks commits from a list. Comments on commits or uncommitted changes go to an open session in the same repository. In the app, the bottom line shows the useful keys and `?` finds everything. Drag over code to copy it; two clicks take a word and three the line.
 
 If Claude Code says BuildFrame is not installed, check that `bframe --version` prints 0.2 or later in a new terminal.
 
@@ -40,4 +43,4 @@ Everything stays on your computer. Sessions are deleted 30 days after their last
 
 ## Work on it
 
-`cargo test`, `cargo clippy --all-targets` and `cargo fmt`. The adapter is in `adapters/claude`; `BFRAME_BIN` makes it use your own build.
+`cargo setup` once, then `cargo test`, `cargo clippy --all-targets` and `cargo fmt`. The adapter is in `adapters/claude`; `BFRAME_BIN` makes it use your own build.

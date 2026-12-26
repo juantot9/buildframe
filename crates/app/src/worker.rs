@@ -1,6 +1,6 @@
 //! Reads the session in the background, so the screen never waits for Git.
 
-use buildframe_core::{Project, Result, Session, SessionInfo};
+use buildframe_core::{Project, Session, SessionInfo};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -25,7 +25,6 @@ pub struct News {
 }
 
 pub struct Worker {
-    pub news: Receiver<Result<News>>,
     ask: Sender<Option<Source>>,
     pub saves: Arc<AtomicU64>,
 }
@@ -35,17 +34,26 @@ const LOOK_EVERY: Duration = Duration::from_millis(40);
 const GIT_EVERY: Duration = Duration::from_secs(2);
 
 impl Worker {
-    pub fn start(folder: PathBuf, home: PathBuf, source: Source, keep: Option<u32>) -> Worker {
-        let (tx, news) = channel();
+    /// `tell` takes each reading, on the worker's thread. It says false once nobody listens.
+    pub fn start(
+        folder: PathBuf,
+        home: PathBuf,
+        source: Source,
+        keep: Option<u32>,
+        tell: impl Fn(Result<News, String>) -> bool + Send + 'static,
+    ) -> Worker {
         let (ask, asked) = channel();
         let saves = Arc::new(AtomicU64::new(0));
         let shared = saves.clone();
         std::thread::spawn(move || {
-            if let Err(why) = work(folder, home, source, keep, &tx, &asked, &shared) {
-                let _ = tx.send(Err(why));
+            let work = || work(folder, home, source, keep, &tell, &asked, &shared).map_err(|why| why.to_string());
+            // A thread that dies in silence would leave the screen showing old news.
+            let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work));
+            if let Err(why) = ended.unwrap_or_else(|_| Err("BuildFrame stopped reading the session.".into())) {
+                tell(Err(why));
             }
         });
-        Worker { news, ask, saves }
+        Worker { ask, saves }
     }
     pub fn show(&self, source: Source) {
         let _ = self.ask.send(Some(source));
@@ -60,10 +68,10 @@ fn work(
     home: PathBuf,
     mut source: Source,
     keep: Option<u32>,
-    tx: &Sender<Result<News>>,
+    tell: &impl Fn(Result<News, String>) -> bool,
     asked: &Receiver<Option<Source>>,
     saves: &AtomicU64,
-) -> Result<()> {
+) -> buildframe_core::Result<()> {
     let mut project = Project::open(&folder, &home)?;
     // Old sessions go first, so they are never shown only to vanish.
     if let Err(why) = project.clean(keep) {
@@ -93,7 +101,7 @@ fn work(
             };
             if last.as_ref() != Some(&session) {
                 last = Some(session.clone());
-                if tx.send(Ok(News { session, sessions, saves })).is_err() {
+                if !tell(Ok(News { session, sessions, saves })) {
                     return Ok(());
                 }
             }

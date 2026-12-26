@@ -8,13 +8,13 @@ use crate::geometry::{Geometry, geometry};
 use crate::looks::{LOOKS, Theme};
 use crate::memo::Memo;
 use crate::movement::Glide;
+use crate::selecting::Selection;
 use crate::text::files;
 use crate::worker::Source;
+use crate::writing::Writing;
 use buildframe_core::{CommentState, Commit, Mark, Place, Project, Session, SessionInfo, StepKind};
 use std::collections::HashSet;
-use std::time::{Duration, Instant};
-
-const NOTICE_FOR: Duration = Duration::from_secs(5);
+use std::time::Instant;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Focus {
@@ -37,6 +37,7 @@ pub enum Tab {
 pub enum Ask {
     Edit { path: String, line: usize },
     Show(Source),
+    Copy(String),
 }
 
 /// What the menu is choosing from.
@@ -89,7 +90,7 @@ pub struct App {
     pub picking: Picking,
     pub notice: Option<String>,
     /// The notice on screen, and since when. It leaves by itself.
-    noticed: Option<(String, Instant)>,
+    pub noticed: Option<(String, Instant)>,
     pub size: (u16, u16),
     pub quit: bool,
     pub last_mark: Vec<(usize, usize)>,
@@ -99,6 +100,11 @@ pub struct App {
     pub memo: Memo,
     /// Since when the comment being typed has not been saved (`typing.rs`).
     pub typing: Option<Instant>,
+    /// The box of the comment being written.
+    pub writing: Option<Writing>,
+    pub selection: Option<Selection>,
+    /// What the box is made from. None in tests of the screen alone, which use a terminal of their own.
+    pub ui: Option<opentui::App>,
 }
 
 impl App {
@@ -141,12 +147,16 @@ impl App {
             deleting: None,
             memo: Memo::default(),
             typing: None,
+            writing: None,
+            selection: None,
+            ui: None,
         }
     }
 
     /// Opens a session on its latest finished Step, at the first change not reviewed.
     pub fn open(&mut self, session: Session) {
         self.session = session;
+        self.selection = None;
         self.loaded = true;
         self.follow = false;
         self.earlier_open = false;
@@ -183,7 +193,8 @@ impl App {
         // What is being typed is newer than anything read.
         let writing = self.session.comments.remove(&self.cursor).filter(|_| self.focus == Focus::Writing);
         let marks = self.last_mark.iter().filter_map(|key| self.file_key(*key)).collect::<Vec<_>>();
-        self.session = session;
+        let old = std::mem::replace(&mut self.session, session);
+        self.selection = self.keep_selection(&old);
         self.cursor = anchor.and_then(|a| self.session.find(&a)).unwrap_or_else(|| {
             let steps = &self.session.steps;
             let step = steps.iter().position(|s| s.id == step).unwrap_or(steps.len().saturating_sub(1));
@@ -259,7 +270,7 @@ impl App {
             roomy: self.config.is(Setting::Spacing, "roomy"),
             wrap: self.config.is(Setting::LongLines, "wrap"),
             title: title.saturating_add(56) > self.size.0,
-            writing: (self.focus == Focus::Writing).then_some(self.cursor),
+            writing: (self.focus == Focus::Writing).then(|| (self.cursor, self.box_rows())),
         }
     }
 
@@ -418,32 +429,5 @@ impl App {
         let line = self.session.line(self.cursor).map_or(1, |l| l.number.max(1));
         let file = self.session.steps.get(self.cursor.step).and_then(|s| s.files.get(self.cursor.file));
         self.ask = file.map(|f| Ask::Edit { path: f.path.clone(), line });
-    }
-
-    /// Time passing. True when something on screen changed.
-    pub fn tick(&mut self) -> bool {
-        self.save_after_pause();
-        let mut changed = false;
-        match (&self.notice, &self.noticed) {
-            (Some(now), Some((shown, since))) if now == shown => {
-                if since.elapsed() > NOTICE_FOR {
-                    (self.notice, self.noticed) = (None, None);
-                    changed = true;
-                }
-            }
-            (Some(now), _) => self.noticed = Some((now.clone(), Instant::now())),
-            (None, _) => self.noticed = None,
-        }
-        if self.config.is(Setting::Theme, "My theme") && self.mine.read() {
-            self.notice = self.mine.problem.clone();
-            changed = true;
-        }
-        if self.glide.is_some() {
-            changed = true;
-            if self.lag().abs() < 0.5 {
-                self.glide = None;
-            }
-        }
-        changed
     }
 }

@@ -99,8 +99,11 @@ pub fn parse(text: &str) -> Vec<FileChange> {
             let before = old;
             old += (kind != LineKind::Added) as usize;
             new += (kind != LineKind::Removed) as usize;
-            let text = raw.get(1..).unwrap_or("").trim_end_matches('\r').replace('\t', "    ");
-            let line = Line { kind, number, old: before, text, changed: None };
+            let source = raw.get(1..).unwrap_or("").trim_end_matches('\r');
+            let tabs = source.chars().enumerate().filter(|(_, c)| *c == '\t').enumerate();
+            let tabs = tabs.map(|(before, (at, _))| at + before * (crate::TAB.len() - 1)).collect();
+            let text = source.replace('\t', crate::TAB);
+            let line = Line { kind, number, old: before, text, tabs, changed: None };
             file.changes.last_mut().expect("a change has begun").lines.push(line);
         } else if let Some(path) = raw.strip_prefix("--- ").or_else(|| raw.strip_prefix("+++ ")) {
             if path != "/dev/null" {
@@ -150,6 +153,16 @@ fn mark_words(lines: &mut [Line]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tabs_are_shown_as_spaces_and_given_back() {
+        let files = parse("diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1 +1 @@\n+\tif é {\t// \tx\n");
+        let line = &files[0].changes[0].lines[0];
+        assert_eq!(line.text, "    if é {    //     x");
+        assert_eq!(line.source(0, usize::MAX), "\tif é {\t// \tx");
+        assert_eq!(line.source(4, 6), "if");
+        assert_eq!(line.source(2, 6), "  if");
+    }
 
     #[test]
     fn reads_every_kind_of_file() {

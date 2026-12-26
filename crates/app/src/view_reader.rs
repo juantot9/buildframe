@@ -1,6 +1,7 @@
 //! The page of code, and comments beside or below it.
 
 use crate::app::{App, Focus};
+use crate::canvas::{Buffer, Rect};
 use crate::doc::{Body, Code, GUTTER, Piece, Row, Tone};
 use crate::geometry::Geometry;
 use crate::looks::{Look, Theme};
@@ -9,14 +10,12 @@ use crate::text::{fit, width};
 use crate::tint::sizes;
 use crate::view::{Hit, Hits, Span, bar, put, put_right};
 use buildframe_core::LineKind;
-use ratatui::buffer::Buffer;
-use ratatui::layout::Rect;
-use ratatui::style::{Modifier, Style};
+use opentui::style::Style;
 
 pub fn draw(app: &App, t: &Theme, g: &Geometry, buf: &mut Buffer, hits: &mut Hits) {
     let page = app.page();
     let rows = app.rows();
-    let top = (app.top(&rows) + app.lag().round() as i32).clamp(0, app.highest_top(&rows)) as usize;
+    let top = app.first_shown(&rows);
     let area = g.reader;
     let seen = || rows.iter().enumerate().skip(top).take(area.height as usize);
     let mut start = 0;
@@ -29,6 +28,10 @@ pub fn draw(app: &App, t: &Theme, g: &Geometry, buf: &mut Buffer, hits: &mut Hit
         }
         if let Some(place) = row.place {
             hits.push((line, Hit::Line(place, start)));
+        }
+        if let Body::Note(_, Tone::Box(at)) = row.body {
+            let x = area.x + GUTTER as u16 + 2;
+            hits.push((Rect::new(x, y, crate::doc::note_width(page.width) as u16, 1), Hit::Box(at)));
         }
         if let Some(other) = row.other {
             hits.push((Rect::new(area.x, y, area.width / 2, 1), Hit::Line(other, start)));
@@ -51,6 +54,9 @@ pub fn draw(app: &App, t: &Theme, g: &Geometry, buf: &mut Buffer, hits: &mut Hit
             let mut y = line.max(free);
             for (text, tone) in notes.into_iter().take_while(|_| y < margin.bottom()).collect::<Vec<_>>() {
                 if y < margin.bottom() {
+                    if let Tone::Box(at) = tone {
+                        hits.push((Rect::new(margin.x + 1, y, margin.width - 2, 1), Hit::Box(at)));
+                    }
                     put(buf, margin.x + 1, y, margin.right(), &[(text, tone_style(t, tone))]);
                 }
                 y += 1;
@@ -63,9 +69,9 @@ pub fn draw(app: &App, t: &Theme, g: &Geometry, buf: &mut Buffer, hits: &mut Hit
 fn tone_style(t: &Theme, tone: Tone) -> Style {
     match tone {
         Tone::Title => t.bold(),
-        Tone::Text => t.text(),
+        Tone::Text | Tone::Box(_) => t.text(),
         Tone::Quiet | Tone::Facts => t.quiet(),
-        Tone::Note => t.note().add_modifier(Modifier::BOLD),
+        Tone::Note => t.note().bold(),
     }
 }
 
@@ -93,10 +99,7 @@ fn draw_row(app: &App, t: &Theme, row: &Row, area: Rect, buf: &mut Buffer) {
                 code,
                 y,
                 end,
-                &[
-                    (fit(text, end.saturating_sub(code), false), t.quiet().add_modifier(Modifier::BOLD)),
-                    (" ".into(), t.quiet()),
-                ],
+                &[(fit(text, end.saturating_sub(code), false), t.quiet().bold()), (" ".into(), t.quiet())],
             );
             if t.look == Look::Timetable && next < end {
                 put(buf, next, y, end, &[("─".repeat((end - next) as usize), t.rule())]);
@@ -112,7 +115,7 @@ fn draw_row(app: &App, t: &Theme, row: &Row, area: Rect, buf: &mut Buffer) {
             let done = if app.session.is_reviewed(app.cursor.step, *file) { "✓ " } else { "" };
             let path = fit(&f.path, size.saturating_sub(x + 6), true);
             let room = size.saturating_sub(x + 6 + width(&path));
-            let style = if t.look == Look::Edition { t.bold().add_modifier(Modifier::UNDERLINED) } else { t.bold() };
+            let style = if t.look == Look::Edition { t.bold().underline() } else { t.bold() };
             put(
                 buf,
                 x + 2,
@@ -183,19 +186,32 @@ fn draw_row(app: &App, t: &Theme, row: &Row, area: Rect, buf: &mut Buffer) {
                 &[(if t.bare() { "│ " } else { "  " }.into(), t.note()), (text.clone(), tone_style(t, *tone))],
             );
         }
-        Body::Code(line) => draw_code(t, line, area, (on_line, active), buf),
+        Body::Code(line) => {
+            draw_code(t, line, area, (on_line, active), buf);
+            draw_selection(t, app.selected_cells(row.place, line, None), area, buf);
+        }
         Body::Split(old, new) => {
             let half = area.width / 2;
             let left = Rect::new(x, y, half, 1);
             let right = Rect::new(x + half, y, area.width - half, 1);
             let old_side = row.other == Some(app.cursor) || new.is_none();
-            for (line, area, here) in [(old, left, on_line && old_side), (new, right, on_line && !old_side)] {
+            let (before, after) = (row.other.or(row.place), row.place);
+            let halves = [(old, left, on_line && old_side, before), (new, right, on_line && !old_side, after)];
+            for (at, (line, area, here, place)) in halves.into_iter().enumerate() {
                 if let Some(line) = line {
                     draw_code(t, line, area, (here, active), buf);
+                    draw_selection(t, app.selected_cells(place, line, Some(at == 1)), area, buf);
                 }
             }
         }
     }
+}
+
+fn draw_selection(t: &Theme, cells: Option<(u16, u16)>, area: Rect, buf: &mut Buffer) {
+    let Some((from, to)) = cells else { return };
+    let code = area.x + GUTTER as u16;
+    let (from, to) = (code + from, (code + to).min(area.right()));
+    buf.set_style(Rect::new(from, area.y, to.saturating_sub(from), 1), t.selected());
 }
 
 fn draw_code(t: &Theme, line: &Code, area: Rect, (on_line, active): (bool, bool), buf: &mut Buffer) {
@@ -229,7 +245,7 @@ fn draw_code(t: &Theme, line: &Code, area: Rect, (on_line, active): (bool, bool)
         LineKind::Removed => ("−", Style::new().fg(t.p.minus)),
         LineKind::Context => (" ", t.quiet()),
     };
-    put(buf, x + 7, y, end, &[(sign.0.into(), sign.1.add_modifier(Modifier::BOLD))]);
+    put(buf, x + 7, y, end, &[(sign.0.into(), sign.1.bold())]);
     let spans: Vec<Span> = line.pieces.iter().map(|p| (p.text.clone(), piece_style(t, line.kind, p))).collect();
     put(buf, x + GUTTER as u16, y, end, &spans);
 }
@@ -244,6 +260,6 @@ fn piece_style(t: &Theme, kind: LineKind, piece: &Piece) -> Style {
     }
     let word = if kind == LineKind::Added { t.p.added_word } else { t.p.removed_word };
     // Changed words drop their syntax colour: plain text stays readable on the stronger fill.
-    let style = if t.bare() { style.add_modifier(Modifier::UNDERLINED) } else { t.text().bg(word) };
-    style.add_modifier(Modifier::BOLD)
+    let style = if t.bare() { style.underline() } else { t.text().bg(word) };
+    style.bold()
 }

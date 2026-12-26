@@ -247,14 +247,14 @@ pub fn pin(app: &mut App) {
 /// Deleting cannot be undone, so it takes the same key twice within a few seconds.
 pub fn delete(app: &mut App) {
     let Some(info) = chosen_session(app) else { return };
-    let asked = app.deleting.take().is_some_and(|(id, at)| id == info.id && at.elapsed().as_secs() < 5);
+    let asked = app.deleting.take().is_some_and(|(id, at)| id == info.id && app.since(at).as_secs() < 5);
     if info.open {
         app.notice =
             Some("This session is still being recorded. End it in the agent, or run /buildframe off, first.".into());
         return;
     }
     if !asked {
-        app.deleting = Some((info.id, std::time::Instant::now()));
+        app.deleting = Some((info.id, app.now()));
         return;
     }
     let mut done = true;

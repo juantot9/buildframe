@@ -176,7 +176,7 @@ fn a_theme_file_changes_only_what_it_names_and_reports_mistakes() {
     let (theme, problems) =
         read_theme("from = Airport signs\nbackground = light\nground = #102030\nshiny = #FFFFFF\ntext = red\n");
     let base = Theme::new(Look::Airport, false, true);
-    assert_eq!(theme.p.ground, ratatui::style::Color::Rgb(0x10, 0x20, 0x30));
+    assert_eq!(theme.p.ground, opentui::style::Color::rgb(0x10, 0x20, 0x30));
     assert_eq!((theme.p.panel, theme.p.text), (base.p.panel, base.p.text));
     assert_eq!(problems.len(), 2);
 }
@@ -241,17 +241,22 @@ fn a_glide_ends_where_an_instant_jump_does_and_never_holds_a_key() {
 
 #[test]
 fn terminal_colours_are_read_and_stay_readable() {
-    use crate::colours::{SAMPLE_DARK, SAMPLE_LIGHT, Terminal, contrast, parse};
-    let six: String = (1..=6).map(|n| format!("\x1b]4;{n};rgb:{n}{n}00/8080/ffff\x07")).collect();
-    let reply = format!("\x1b]10;rgb:ffff/ffff/ffff\x1b\\\x1b]11;rgb:1e/1e/2e\x07{six}\x1b[?62;c");
-    assert_eq!(parse(&reply).unwrap().ground, (0x1e, 0x1e, 0x2e));
-    assert!(parse("\x1b[?62;c").is_none());
+    use crate::colours::{SAMPLE_DARK, SAMPLE_LIGHT, Terminal, contrast};
+    let mut answered = opentui::term::TerminalPalette {
+        colors: vec![Some(opentui::style::Color::hex(0x808080)); 7],
+        foreground: Some(opentui::style::Color::hex(0xFFFFFF)),
+        background: Some(opentui::style::Color::hex(0x1E1E2E)),
+        cursor: None,
+    };
+    assert_eq!(Terminal::of(&answered).unwrap().ground, (0x1e, 0x1e, 0x2e));
+    answered.colors[6] = None;
+    assert!(Terminal::of(&answered).is_none());
     let plain = |text, ground| Terminal {
         text,
         ground,
         six: [(205, 0, 0), (0, 205, 0), (205, 205, 0), (0, 0, 238), (205, 0, 205), (0, 205, 205)],
     };
-    let rgb = |c| if let ratatui::style::Color::Rgb(r, g, b) = c { (r, g, b) } else { panic!() };
+    let rgb = |c: opentui::style::Color| (c.r, c.g, c.b);
     for own in [SAMPLE_DARK, SAMPLE_LIGHT, plain((229, 229, 229), (0, 0, 0)), plain((0, 0, 0), (255, 255, 255))] {
         let p = own.theme().p;
         for front in [p.text, p.quiet, p.keyword, p.string, p.number, p.call, p.note, p.plus, p.minus] {
@@ -265,13 +270,13 @@ fn terminal_colours_are_read_and_stay_readable() {
     }
 }
 
-fn luminance(colour: ratatui::style::Color) -> f64 {
-    let ratatui::style::Color::Rgb(r, g, b) = colour else { panic!("not a fixed colour") };
+fn luminance(colour: opentui::style::Color) -> f64 {
+    assert_eq!(colour.intent(), opentui::style::Intent::Rgb, "not a fixed colour");
     let part = |v: u8| {
         let v = v as f64 / 255.0;
         if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
     };
-    0.2126 * part(r) + 0.7152 * part(g) + 0.0722 * part(b)
+    0.2126 * part(colour.r) + 0.7152 * part(colour.g) + 0.0722 * part(colour.b)
 }
 
 #[test]

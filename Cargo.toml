@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/*"]
+members = ["crates/*", "tools/setup"]
 exclude = ["prototypes", "spikes"]
 resolver = "3"
 

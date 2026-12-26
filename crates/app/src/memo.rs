@@ -22,7 +22,7 @@ struct Key {
     roomy: bool,
     wrap: bool,
     title: bool,
-    writing: Option<Place>,
+    writing: Option<(Place, usize)>,
 }
 
 impl Key {

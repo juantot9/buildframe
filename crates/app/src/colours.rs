@@ -1,7 +1,8 @@
 //! A theme made from the terminal's own colours: the same background and text, with quiet fills mixed from them.
 
-use crate::looks::{Look, Palette, Theme};
-use ratatui::style::Color;
+use crate::looks::{Look, OWN, Palette, Theme};
+use opentui::style::Color;
+use opentui::term::TerminalPalette;
 
 pub type Rgb = (u8, u8, u8);
 
@@ -54,11 +55,24 @@ fn readable(colour: Rgb, on: &[Rgb], dark: bool) -> Rgb {
         .unwrap_or(far)
 }
 
+/// How many of the terminal's palette colours to ask for: black, then the six.
+pub const ASKED: u16 = 7;
+
 impl Terminal {
+    /// From what the terminal answered. None unless it answered everything.
+    pub fn of(palette: &TerminalPalette) -> Option<Terminal> {
+        let rgb = |c: Color| (c.r, c.g, c.b);
+        let mut six = [(0, 0, 0); 6];
+        for (at, slot) in six.iter_mut().enumerate() {
+            *slot = rgb((*palette.colors.get(at + 1)?)?);
+        }
+        Some(Terminal { text: rgb(palette.foreground?), ground: rgb(palette.background?), six })
+    }
+
     pub fn theme(&self) -> Theme {
         let Terminal { text, ground, six: [red, green, yellow, blue, magenta, _] } = *self;
         let dark = light(ground) < light(text);
-        let rgb = |c: Rgb| Color::Rgb(c.0, c.1, c.2);
+        let rgb = |c: Rgb| Color::rgb(c.0, c.1, c.2);
         let (added, removed) = (mix(ground, green, 0.2), mix(ground, red, 0.2));
         let (panel, here) = (mix(ground, text, 0.06), mix(ground, text, 0.14));
         let fills = [ground, panel, here, added, removed];
@@ -68,7 +82,7 @@ impl Terminal {
         let strong = readable(text, &[ground, panel, here, added, removed, word(green), word(red)], dark);
         let p = Palette {
             // The terminal keeps drawing its own background, transparency included.
-            ground: Color::Reset,
+            ground: OWN,
             panel: rgb(panel),
             text: rgb(strong),
             quiet: read(mix(text, ground, 0.35)),
@@ -97,122 +111,4 @@ impl Terminal {
         };
         Theme { look: Look::Terminal, p }
     }
-}
-
-/// `rgb:1e1e/1e1e/2e2e` or `rgb:1e/1e/2e`, as terminals answer.
-fn answer(reply: &str, code: &str) -> Option<Rgb> {
-    let start = reply.find(&format!("\x1b]{code};rgb:"))? + code.len() + 7;
-    let body: String = reply[start..].chars().take_while(|c| c.is_ascii_hexdigit() || *c == '/').collect();
-    let mut parts = body.split('/').map(|p| u8::from_str_radix(p.get(..2)?, 16).ok());
-    Some((parts.next()??, parts.next()??, parts.next()??))
-}
-
-pub fn parse(reply: &str) -> Option<Terminal> {
-    let mut six = [(0, 0, 0); 6];
-    for (at, slot) in six.iter_mut().enumerate() {
-        *slot = answer(reply, &format!("4;{}", at + 1))?;
-    }
-    Some(Terminal { text: answer(reply, "10")?, ground: answer(reply, "11")?, six })
-}
-
-/// Asks the terminal, in raw mode and before anything else reads keys. Gives up after 200 ms.
-#[cfg(unix)]
-pub fn ask() -> Option<Terminal> {
-    use std::io::Write;
-    use std::time::{Duration, Instant};
-    let mut out = std::io::stdout();
-    let six: String = (1..=6).map(|n| format!("\x1b]4;{n};?\x07")).collect();
-    // The last question is one every terminal answers, so we know when to stop.
-    write!(out, "\x1b]10;?\x07\x1b]11;?\x07{six}\x1b[c").ok()?;
-    out.flush().ok()?;
-    let mut reply = Vec::new();
-    let end = Instant::now() + Duration::from_millis(200);
-    while let Some(left) = end.checked_duration_since(Instant::now()) {
-        let mut wait = libc::pollfd { fd: 0, events: libc::POLLIN, revents: 0 };
-        let mut buffer = [0u8; 1024];
-        // SAFETY: one valid pollfd, and a buffer of the length given.
-        let read = unsafe {
-            if libc::poll(&mut wait, 1, left.as_millis() as i32) <= 0 {
-                break;
-            }
-            libc::read(0, buffer.as_mut_ptr().cast(), buffer.len())
-        };
-        if read <= 0 {
-            break;
-        }
-        reply.extend_from_slice(&buffer[..read as usize]);
-        let text = String::from_utf8_lossy(&reply);
-        if text.rfind("\x1b[?").is_some_and(|at| text[at..].contains('c')) {
-            break;
-        }
-    }
-    parse(&String::from_utf8_lossy(&reply))
-}
-
-/// Asks the console, in raw mode and before anything else reads keys. Gives up after 200 ms.
-/// ConPTY may answer `ESC [ c` before the terminal behind it does, so the end is all eight answers, not that one.
-#[cfg(windows)]
-pub fn ask() -> Option<Terminal> {
-    use std::io::Write;
-    use std::time::{Duration, Instant};
-    use windows_sys::Win32::Foundation::{INVALID_HANDLE_VALUE, WAIT_OBJECT_0};
-    use windows_sys::Win32::System::Console::{
-        ENABLE_VIRTUAL_TERMINAL_INPUT, FlushConsoleInputBuffer, GetConsoleMode, GetStdHandle, INPUT_RECORD, KEY_EVENT,
-        ReadConsoleInputW, STD_INPUT_HANDLE, SetConsoleMode,
-    };
-    use windows_sys::Win32::System::Threading::WaitForSingleObject;
-    // SAFETY: GetStdHandle takes no pointers; the mode is a valid out-parameter.
-    let input = unsafe { GetStdHandle(STD_INPUT_HANDLE) };
-    let mut mode = 0;
-    if input.is_null() || input == INVALID_HANDLE_VALUE || unsafe { GetConsoleMode(input, &mut mode) } == 0 {
-        return None;
-    }
-    // Without it the console turns the answers into key presses, or drops them.
-    // SAFETY: a console handle, checked above.
-    if unsafe { SetConsoleMode(input, mode | ENABLE_VIRTUAL_TERMINAL_INPUT) } == 0 {
-        return None;
-    }
-    let mut out = std::io::stdout();
-    let six: String = (1..=6).map(|n| format!("\x1b]4;{n};?\x07")).collect();
-    let asked = write!(out, "\x1b]10;?\x07\x1b]11;?\x07{six}").and_then(|()| out.flush()).is_ok();
-    let mut reply = String::new();
-    let end = Instant::now() + Duration::from_millis(200);
-    while let Some(left) = end.checked_duration_since(Instant::now()).filter(|_| asked) {
-        // SAFETY: a console handle, a buffer of the length given and a valid count.
-        let mut records: [INPUT_RECORD; 64] = unsafe { std::mem::zeroed() };
-        let mut count = 0;
-        let read = unsafe {
-            WaitForSingleObject(input, left.as_millis() as u32) == WAIT_OBJECT_0
-                && ReadConsoleInputW(input, records.as_mut_ptr(), records.len() as u32, &mut count) != 0
-        };
-        if !read {
-            break;
-        }
-        for record in &records[..count as usize] {
-            if u32::from(record.EventType) != KEY_EVENT {
-                continue;
-            }
-            // SAFETY: EventType says this record holds a key event.
-            let key = unsafe { record.Event.KeyEvent };
-            let unit = unsafe { key.uChar.UnicodeChar };
-            if key.bKeyDown != 0 && unit < 0x80 {
-                reply.extend(std::iter::repeat_n(unit as u8 as char, key.wRepeatCount.max(1) as usize));
-            }
-        }
-        if parse(&reply).is_some() {
-            break;
-        }
-    }
-    // A late or partial answer must not reach the app as keys.
-    // SAFETY: a console handle, checked above.
-    unsafe {
-        FlushConsoleInputBuffer(input);
-        SetConsoleMode(input, mode);
-    }
-    parse(&reply)
-}
-
-#[cfg(not(any(unix, windows)))]
-pub fn ask() -> Option<Terminal> {
-    None
 }

@@ -4,12 +4,14 @@ use crate::app::{App, Focus, Picking, Tab};
 use crate::config::SETTINGS;
 use crate::menu::{self, Command};
 use crate::view::{Hit, Hits};
+use crate::writing::Writing;
 use crate::{overview, panel};
 use buildframe_core::{Comment, CommentState, Place};
-use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+use opentui::input::{KeyCode, KeyEvent, Modifiers, MouseButton, MouseEvent, MouseEventKind};
 
 pub fn key(app: &mut App, event: KeyEvent) {
-    if event.modifiers.contains(KeyModifiers::CONTROL) && event.code == KeyCode::Char('c') {
+    app.selection = None;
+    if event.modifiers.contains(Modifiers::CTRL) && event.code == KeyCode::Char('c') {
         app.save_typed();
         app.quit = true;
         return;
@@ -29,11 +31,11 @@ pub fn key(app: &mut App, event: KeyEvent) {
 }
 
 fn reading(app: &mut App, event: KeyEvent) {
-    let control = event.modifiers.contains(KeyModifiers::CONTROL);
+    let control = event.modifiers.contains(Modifiers::CTRL);
     let command = match event.code {
         KeyCode::Char('d') if control => return app.page_by(true, 2),
         KeyCode::Char('u') if control => return app.page_by(false, 2),
-        KeyCode::Char(' ') if event.modifiers.contains(KeyModifiers::SHIFT) => Command::ReadBack,
+        KeyCode::Char(' ') if event.modifiers.contains(Modifiers::SHIFT) => Command::ReadBack,
         KeyCode::Char('b') | KeyCode::Backspace => Command::ReadBack,
         KeyCode::Char('/') => Command::Find,
         KeyCode::Char(' ') => Command::ReadOn,
@@ -74,7 +76,7 @@ fn moving(app: &mut App, code: KeyCode) {
         KeyCode::PageUp => app.page_by(false, 1),
         KeyCode::Home | KeyCode::Char('g') => app.line(-100_000),
         KeyCode::End | KeyCode::Char('G') => app.line(100_000),
-        KeyCode::Esc => app.notice = None,
+        KeyCode::Escape => app.notice = None,
         _ => return,
     }
     app.follow = false;
@@ -111,7 +113,7 @@ fn in_panel(app: &mut App, event: KeyEvent) {
             app.filter.pop();
             app.panel_at = first_file(app);
         }
-        KeyCode::Esc | KeyCode::Tab if app.filtering => panel::open(app, Tab::Files),
+        KeyCode::Escape | KeyCode::Tab if app.filtering => panel::open(app, Tab::Files),
         KeyCode::Enter => {
             if let Some(item) = item {
                 panel::choose(app, item.clone());
@@ -124,7 +126,7 @@ fn in_panel(app: &mut App, event: KeyEvent) {
         }
         KeyCode::Left | KeyCode::Char('h') if !app.filtering => panel::open(app, Tab::Files),
         KeyCode::Right | KeyCode::Char('l') if !app.filtering => panel::open(app, Tab::Comments),
-        KeyCode::Tab | KeyCode::Esc => app.leave_panel(),
+        KeyCode::Tab | KeyCode::Escape => app.leave_panel(),
         KeyCode::Char('v') if app.tab == Tab::Comments => app.leave_panel(),
         // Commands that make sense from here work without going back first.
         KeyCode::Char('/' | 'v' | 'o' | 's' | 'u' | 'd' | ',' | '?' | 'q') => {
@@ -161,7 +163,7 @@ fn in_overview(app: &mut App, code: KeyCode) {
         KeyCode::Right | KeyCode::Char('l') => app.over_step = (app.over_step + 1).min(app.session.steps.len() - 1),
         KeyCode::Left | KeyCode::Char('h') => app.over_step = app.over_step.saturating_sub(1),
         KeyCode::Enter | KeyCode::Char(' ') => overview::choose(app),
-        KeyCode::Esc | KeyCode::Char('o' | 'q') | KeyCode::Tab => app.focus = Focus::Reader,
+        KeyCode::Escape | KeyCode::Char('o' | 'q') | KeyCode::Tab => app.focus = Focus::Reader,
         KeyCode::Char('?') => moving(app, code),
         _ => {}
     }
@@ -177,7 +179,7 @@ fn in_settings(app: &mut App, code: KeyCode) {
         KeyCode::Right | KeyCode::Enter | KeyCode::Char(' ' | 'l') => app.config.turn(setting, 1),
         KeyCode::Left | KeyCode::Char('h') => app.config.turn(setting, -1),
         KeyCode::Char('r') => app.config = Default::default(),
-        KeyCode::Esc | KeyCode::Char(',' | 'q') => return app.focus = Focus::Reader,
+        KeyCode::Escape | KeyCode::Char(',' | 'q') => return app.focus = Focus::Reader,
         _ => return,
     }
     app.keep_settings();
@@ -185,14 +187,14 @@ fn in_settings(app: &mut App, code: KeyCode) {
 
 fn in_menu(app: &mut App, event: KeyEvent) {
     // Letters search here, so Ctrl+N and Ctrl+P move without leaving them.
-    let control = event.modifiers.contains(KeyModifiers::CONTROL);
+    let control = event.modifiers.contains(Modifiers::CTRL);
     let code = match event.code {
         KeyCode::Char('n') if control && app.picking != Picking::Sessions => KeyCode::Down,
         KeyCode::Char('p') if control && app.picking != Picking::Sessions => KeyCode::Up,
         code => code,
     };
     match code {
-        KeyCode::Esc => {
+        KeyCode::Escape => {
             app.focus = Focus::Reader;
             app.picking = Picking::Everything;
         }
@@ -229,7 +231,9 @@ pub fn start_writing(app: &mut App) {
         app.notice = Some("This comment was already sent.".into());
         return;
     }
+    let text = comment.text.clone();
     app.notice = None;
+    app.writing = Some(Writing::start(app, &text));
     app.focus = Focus::Writing;
     app.show_note();
 }
@@ -244,10 +248,21 @@ pub fn delete_comment(app: &mut App) {
 }
 
 pub fn paste(app: &mut App, text: &str) {
-    if app.focus == Focus::Writing {
-        if let Some(comment) = app.session.comments.get_mut(&app.cursor) {
-            comment.text.push_str(&text.replace('\r', "\n"));
-        }
+    if app.focus == Focus::Writing
+        && let Some(writing) = &app.writing
+    {
+        writing.paste(text);
+        written(app);
+    }
+}
+
+/// Takes over what is in the comment box now.
+fn written(app: &mut App) {
+    let Some(text) = app.writing.as_ref().map(|w| w.area.text()) else { return };
+    if let Some(comment) = app.session.comments.get_mut(&app.cursor)
+        && comment.text != text
+    {
+        comment.text = text;
         app.typed();
         app.show_note();
     }
@@ -263,33 +278,32 @@ pub fn keep_comment(app: &mut App) {
 }
 
 fn writing(app: &mut App, event: KeyEvent) {
-    let place: Place = app.cursor;
-    let Some(comment) = app.session.comments.get_mut(&place) else { return };
-    let newline = event.modifiers.intersects(KeyModifiers::ALT | KeyModifiers::SHIFT);
-    match event.code {
-        KeyCode::Enter if newline => comment.text.push('\n'),
-        KeyCode::Enter | KeyCode::Esc => {
-            if comment.text.trim().is_empty() {
-                app.session.comments.remove(&place);
-                app.typed();
-            }
-            // Left, so saved now: Send can only come after this.
-            app.save_typed();
-            app.focus = Focus::Reader;
-            return;
+    let done = event.matches("enter") || event.code == KeyCode::Escape;
+    if !done {
+        if app.writing.as_ref().is_some_and(|w| w.key(&event)) {
+            written(app);
         }
-        KeyCode::Backspace => {
-            comment.text.pop();
-        }
-        KeyCode::Char(c) => comment.text.push(c),
-        _ => return,
+        return;
     }
-    app.typed();
-    app.show_note();
+    let place = app.cursor;
+    if app.session.comments.get(&place).is_some_and(|c| c.text.trim().is_empty()) {
+        app.session.comments.remove(&place);
+        app.typed();
+    }
+    // Left, so saved now: Send can only come after this.
+    app.save_typed();
+    app.writing = None;
+    app.focus = Focus::Reader;
 }
 
 pub fn mouse(app: &mut App, event: MouseEvent, hits: &Hits) {
-    let over = hits.iter().rev().find(|(r, _)| r.contains((event.column, event.row).into())).map(|(_, h)| h.clone());
+    match event.kind {
+        MouseEventKind::Drag(MouseButton::Left) => return app.drag_code(event.x, event.y),
+        MouseEventKind::Up(MouseButton::Left) => return app.release_code(event.x, event.y),
+        MouseEventKind::Down(MouseButton::Left) if app.on_page() => app.press_code(event.x, event.y),
+        _ => {}
+    }
+    let over = hits.iter().rev().find(|(r, _)| r.contains(event.x, event.y)).map(|(_, h)| h.clone());
     let code = match event.kind {
         MouseEventKind::ScrollDown => KeyCode::Down,
         MouseEventKind::ScrollUp => KeyCode::Up,
@@ -301,8 +315,9 @@ pub fn mouse(app: &mut App, event: MouseEvent, hits: &Hits) {
         Focus::Reader => {
             app.follow = false;
             app.scroll(if code == KeyCode::Down { 3 } else { -3 });
+            app.drag_code(event.x, event.y);
         }
-        _ => key(app, KeyEvent::new(code, KeyModifiers::NONE)),
+        _ => key(app, KeyEvent::new(code, Modifiers::NONE)),
     }
 }
 

@@ -20,6 +20,8 @@ pub enum Tone {
     /// Quiet, with its sizes in colour.
     Facts,
     Note,
+    /// This row of the comment box, which is drawn over the page.
+    Box(usize),
 }
 
 #[derive(Clone, Debug)]
@@ -34,7 +36,13 @@ pub struct Piece {
 pub struct Code {
     pub kind: LineKind,
     pub number: Option<usize>,
+    /// The hanging indent, when the line goes on here, and then its characters.
     pub pieces: Vec<Piece>,
+    /// The first of the line's characters shown here, and how many are.
+    pub from: usize,
+    pub count: usize,
+    /// The line ends here.
+    pub last: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -75,6 +83,11 @@ impl Row {
 /// Columns before the code: line number, sign and gaps.
 pub const GUTTER: usize = 9;
 
+/// Room for a comment's text below its line, on a page this wide.
+pub fn note_width(page: usize) -> usize {
+    page.saturating_sub(GUTTER + 3).min(76)
+}
+
 pub struct Page<'a> {
     pub session: &'a Session,
     pub scope: Scope,
@@ -86,7 +99,8 @@ pub struct Page<'a> {
     pub wrap: bool,
     /// The header has no room for the whole message, so the page starts with it.
     pub title: bool,
-    pub writing: Option<Place>,
+    /// The line whose comment is being written, and the rows its box takes.
+    pub writing: Option<(Place, usize)>,
 }
 
 impl Page<'_> {
@@ -283,6 +297,7 @@ impl Page<'_> {
             chars[end] = '…';
             parts = vec![(0, end + 1)];
         }
+        let count = parts.len();
         let part = |(index, (from, to)): (usize, (usize, usize))| {
             let mut pieces: Vec<Piece> = Vec::new();
             if index > 0 {
@@ -296,7 +311,8 @@ impl Page<'_> {
                     _ => pieces.push(Piece { text: c.to_string(), token, changed }),
                 }
             }
-            Code { kind: line.kind, number: (index == 0).then_some(line.number), pieces }
+            let (number, last) = ((index == 0).then_some(line.number), index + 1 == count);
+            Code { kind: line.kind, number, pieces, from, count: to - from, last }
         };
         parts.into_iter().enumerate().map(part).collect()
     }
@@ -305,7 +321,7 @@ impl Page<'_> {
         if self.margin {
             return;
         }
-        let notes = self.note(place, self.width.saturating_sub(GUTTER + 3).min(76));
+        let notes = self.note(place, note_width(self.width));
         if notes.is_empty() {
             return;
         }
@@ -322,16 +338,18 @@ impl Page<'_> {
     /// A comment as wrapped lines, wherever it is drawn.
     pub fn note(&self, place: Place, width: usize) -> Vec<(String, Tone)> {
         let Some(comment) = self.session.comments.get(&place) else { return vec![] };
-        let writing = self.writing == Some(place);
-        let state = if writing {
+        let writing = self.writing.filter(|(at, _)| *at == place).map(|(_, rows)| rows);
+        let state = if writing.is_some() {
             "✎ Your comment · saved as you type".to_string()
         } else {
             format!("{} Your comment · {}", comment.state.glyph(), comment.state.words())
         };
         let mut out = vec![(state, Tone::Note)];
-        let text = if writing { format!("{}▏", comment.text) } else { comment.text.clone() };
-        for part in text.split('\n') {
-            out.extend(wrap(part, width).into_iter().map(|t| (t, Tone::Text)));
+        if let Some(rows) = writing {
+            out.extend((0..rows).map(|row| (String::new(), Tone::Box(row))));
+        } else {
+            let lines = comment.text.split('\n').flat_map(|part| wrap(part, width));
+            out.extend(lines.map(|t| (t, Tone::Text)));
         }
         if let Some(original) = &comment.original {
             out.extend(wrap(&format!("Code changed. It was: {original}"), width).into_iter().map(|t| (t, Tone::Quiet)));

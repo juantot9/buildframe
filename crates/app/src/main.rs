@@ -1,6 +1,7 @@
 //! `bframe`: the screen, and the bridge that adapters start.
 
 mod app;
+mod canvas;
 mod colours;
 mod config;
 mod doc;
@@ -19,6 +20,8 @@ mod panel_lines;
 mod run;
 #[cfg(test)]
 mod samples;
+mod screen;
+mod selecting;
 #[cfg(test)]
 mod shot;
 #[cfg(test)]
@@ -30,10 +33,15 @@ mod tests_list;
 #[cfg(test)]
 mod tests_memo;
 #[cfg(test)]
+mod tests_screen;
+#[cfg(test)]
+mod tests_selecting;
+#[cfg(test)]
 mod tests_typing;
 #[cfg(test)]
 mod tests_walks;
 mod text;
+mod time;
 mod tint;
 mod tree;
 mod typing;
@@ -45,6 +53,7 @@ mod view_reader;
 mod view_sessions;
 mod view_windows;
 mod worker;
+mod writing;
 
 use std::process::ExitCode;
 

@@ -1,0 +1,7 @@
+[alias]
+# Gets OpenTUI's native library into vendor/. Once, and again when its version changes.
+setup = "run --quiet --package setup"
+
+[env]
+OPENTUI_LIB_DIR = { value = "vendor/opentui-native", relative = true }
+OPENTUI_LIB_HINT = "run `cargo setup` in BuildFrame's folder"

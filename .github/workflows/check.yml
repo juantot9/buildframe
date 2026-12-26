@@ -40,6 +40,8 @@ jobs:
         with:
           # Pushes to next save the build; pull requests start from it without saving their own.
           save-if: ${{ github.event_name == 'push' }}
+      # OpenTUI's library, which the app is built with.
+      - run: cargo setup
       - if: matrix.os == 'ubuntu-latest'
         run: cargo fmt --check && cargo clippy --all-targets -- -D warnings
       - run: cargo test

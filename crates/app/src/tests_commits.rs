@@ -78,7 +78,7 @@ fn app_list() -> Vec<buildframe_core::Commit> {
 fn a_session_is_deleted_only_on_the_second_ask_and_never_while_recording() {
     use crate::app::Picking;
     use buildframe_core::SessionInfo;
-    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    use opentui::input::{KeyCode, KeyEvent, Modifiers};
     let mut app = sample((110, 40));
     let info = |id: &str, open| SessionInfo {
         id: id.into(),
@@ -92,7 +92,7 @@ fn a_session_is_deleted_only_on_the_second_ask_and_never_while_recording() {
     app.sessions = vec![info("live", true), info("old", false)];
     crate::menu::open(&mut app, Picking::Sessions);
     let control =
-        |app: &mut crate::app::App, c| crate::input::key(app, KeyEvent::new(KeyCode::Char(c), KeyModifiers::CONTROL));
+        |app: &mut crate::app::App, c| crate::input::key(app, KeyEvent::new(KeyCode::Char(c), Modifiers::CTRL));
     control(&mut app, 'd');
     assert!(app.notice.as_deref().unwrap().contains("still being recorded"));
     control(&mut app, 'p');

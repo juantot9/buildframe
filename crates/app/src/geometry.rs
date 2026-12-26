@@ -1,7 +1,7 @@
 //! Where things go at each width. It depends on size and settings only, never on focus or content.
 
+use crate::canvas::Rect;
 use crate::config::{Config, Setting};
-use ratatui::layout::Rect;
 
 pub struct Geometry {
     pub header: Rect,

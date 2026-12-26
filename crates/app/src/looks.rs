@@ -1,7 +1,10 @@
 //! The looks. A look lends colour, density and one signature detail; it never changes how things work.
 
 use crate::highlight::Token;
-use ratatui::style::{Color, Modifier, Style};
+use opentui::style::{Color, Style};
+
+/// The terminal's own text or background colour, whichever this is used for.
+pub const OWN: Color = Color::DEFAULT_FOREGROUND;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Look {
@@ -99,7 +102,7 @@ impl Palette {
 }
 
 const fn hex(value: u32) -> Color {
-    Color::Rgb((value >> 16) as u8, (value >> 8) as u8, value as u8)
+    Color::hex(value)
 }
 
 const fn palette(v: [u32; 20]) -> Palette {
@@ -152,29 +155,28 @@ const AIRPORT_DARK: Palette = palette([
     0x3A1D1D, 0x7A3333, 0x8FDDA8, 0xFFA09A, 0xF5F5F5, 0x9CC4F5, 0x8FDDA8, 0xF2B66D, 0xD3B0F0,
 ]);
 const TERMINAL: Palette = Palette {
-    ground: Color::Reset,
-    panel: Color::Reset,
-    text: Color::Reset,
-    quiet: Color::Reset,
-    rule: Color::DarkGray,
-    mark: Color::Reset,
-    on_mark: Color::Reset,
-    ink: Color::Reset,
-    here: Color::Reset,
-    added: Color::Reset,
-    added_word: Color::Reset,
-    removed: Color::Reset,
-    removed_word: Color::Reset,
-    plus: Color::Green,
-    minus: Color::Red,
-    note: Color::Yellow,
-    keyword: Color::Reset,
-    string: Color::Reset,
-    number: Color::Reset,
-    call: Color::Reset,
+    ground: OWN,
+    panel: OWN,
+    text: OWN,
+    quiet: OWN,
+    rule: Color::BRIGHT_BLACK,
+    mark: OWN,
+    on_mark: OWN,
+    ink: OWN,
+    here: OWN,
+    added: OWN,
+    added_word: OWN,
+    removed: OWN,
+    removed_word: OWN,
+    plus: Color::GREEN,
+    minus: Color::RED,
+    note: Color::YELLOW,
+    keyword: OWN,
+    string: OWN,
+    number: OWN,
+    call: OWN,
 };
-const PLAIN: Palette =
-    Palette { rule: Color::Reset, plus: Color::Reset, minus: Color::Reset, note: Color::Reset, ..TERMINAL };
+const PLAIN: Palette = Palette { rule: OWN, plus: OWN, minus: OWN, note: OWN, ..TERMINAL };
 
 #[derive(Clone, Copy)]
 pub struct Theme {
@@ -198,7 +200,7 @@ impl Theme {
     }
     /// No fills of our own: emphasis must come from bold, underline and reverse.
     pub fn bare(&self) -> bool {
-        self.p.panel == Color::Reset
+        self.p.panel == OWN
     }
     pub fn base(&self) -> Style {
         Style::new().fg(self.p.text).bg(self.p.ground)
@@ -207,25 +209,29 @@ impl Theme {
         Style::new().fg(self.p.text)
     }
     pub fn bold(&self) -> Style {
-        self.text().add_modifier(Modifier::BOLD)
+        self.text().bold()
     }
     pub fn quiet(&self) -> Style {
         let style = Style::new().fg(self.p.quiet);
-        if self.bare() { style.add_modifier(Modifier::DIM) } else { style }
+        if self.bare() { style.dim() } else { style }
     }
     pub fn rule(&self) -> Style {
         Style::new().fg(self.p.rule)
     }
     pub fn ink(&self) -> Style {
-        Style::new().fg(self.p.ink).add_modifier(Modifier::BOLD)
+        Style::new().fg(self.p.ink).bold()
     }
     pub fn note(&self) -> Style {
         Style::new().fg(self.p.note)
     }
     /// The filled "you are here" sign.
     pub fn mark(&self) -> Style {
-        let style = Style::new().fg(self.p.on_mark).bg(self.p.mark).add_modifier(Modifier::BOLD);
-        if self.bare() { style.add_modifier(Modifier::REVERSED) } else { style }
+        let style = Style::new().fg(self.p.on_mark).bg(self.p.mark).bold();
+        if self.bare() { style.inverse() } else { style }
+    }
+    /// Text selected with the mouse.
+    pub fn selected(&self) -> Style {
+        if self.bare() { Style::new().inverse() } else { Style::new().fg(self.p.on_mark).bg(self.p.mark) }
     }
     pub fn here(&self) -> Style {
         Style::new().bg(self.p.here)

@@ -1,14 +1,13 @@
 //! One frame: header, panel, reader, footer, and whatever floats on top.
 
 use crate::app::{App, Focus, Picking, Tab};
+use crate::canvas::{Buffer, Rect};
 use crate::config::Setting;
 use crate::looks::{Look, Theme};
 use crate::text::{files, fit, width, wrap};
 use crate::{panel, view_overview, view_panel, view_reader, view_windows};
 use buildframe_core::{Mark, Place, StepKind};
-use ratatui::buffer::Buffer;
-use ratatui::layout::Rect;
-use ratatui::style::{Modifier, Style};
+use opentui::style::{Attributes, Style};
 
 #[derive(Clone)]
 pub enum Hit {
@@ -18,6 +17,8 @@ pub enum Hit {
     Entry(usize),
     Setting(usize),
     Cell(usize, Option<usize>),
+    /// Where this row of the comment box goes.
+    Box(usize),
 }
 pub type Hits = Vec<(Rect, Hit)>;
 pub type Span = (String, Style);
@@ -30,7 +31,7 @@ pub fn put(buf: &mut Buffer, x: u16, y: u16, end: u16, spans: &[Span]) -> u16 {
         if x >= end || y >= buf.area.height {
             break;
         }
-        x = buf.set_stringn(x, y, text, (end - x) as usize, *style).0;
+        x = buf.write(x, y, end, text, *style);
     }
     x
 }
@@ -116,10 +117,13 @@ fn file_line(app: &App, t: &Theme, area: Rect, buf: &mut Buffer) {
     let end = area.right() - 1;
     let sign = t.look == Look::Airport;
     let step = &app.session.steps[app.cursor.step];
-    let (strong, soft) =
-        if sign { (t.mark(), t.mark().remove_modifier(Modifier::BOLD)) } else { (t.bold(), t.quiet()) };
+    let (strong, soft) = if sign {
+        (t.mark(), Style { attributes: t.mark().attributes & !Attributes::BOLD, ..t.mark() })
+    } else {
+        (t.bold(), t.quiet())
+    };
     if sign {
-        buf.set_style(Rect::new(0, y, area.width, 1), t.mark());
+        buf.set_style(Rect::new(0, y, area.width, 1), soft);
     }
     let Some(file) = step.files.get(app.cursor.file) else { return };
     let mut tail: Vec<Span> = Vec::new();
@@ -191,7 +195,7 @@ fn empty(app: &App, t: &Theme, area: &Rect, buf: &mut Buffer) {
 fn hints(app: &App) -> Vec<(String, String)> {
     let hint = |key: &str, what: &str| (key.to_string(), what.to_string());
     match app.focus {
-        Focus::Writing => vec![hint("Enter", "done"), hint("Alt+Enter", "new line")],
+        Focus::Writing => vec![hint("Enter", "done"), hint("Alt+Enter", "new line"), hint("Ctrl+Z", "undo")],
         Focus::Panel if app.filtering => vec![hint("Enter", "open"), hint("↑↓", "choose"), hint("Esc", "all files")],
         Focus::Panel if app.tab == Tab::Comments => vec![
             hint("Enter", "go to it"),

@@ -1,11 +1,10 @@
 //! For tests: frames without a terminal. `SHOT='out.html 130x40 ]c' cargo test shot -- --ignored` writes one as a page.
 
 use crate::app::App;
+use crate::canvas::Buffer;
 use crate::{colours, input, view};
-use ratatui::buffer::Buffer;
-use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use ratatui::layout::Rect;
-use ratatui::style::{Color, Modifier};
+use opentui::input::{KeyCode, KeyEvent, Modifiers};
+use opentui::style::{Attributes, Color, Intent};
 use std::fmt::Write;
 
 /// Single characters, or names in angle brackets: `<tab>`, `<right>`, `<arrive>`.
@@ -22,7 +21,7 @@ pub fn press_with(app: &mut App, keys: &str, mut send: impl FnMut(&mut App, KeyE
             rest = after;
             match name {
                 "tab" => KeyCode::Tab,
-                "esc" => KeyCode::Esc,
+                "esc" => KeyCode::Escape,
                 "enter" => KeyCode::Enter,
                 "up" => KeyCode::Up,
                 "down" => KeyCode::Down,
@@ -32,7 +31,7 @@ pub fn press_with(app: &mut App, keys: &str, mut send: impl FnMut(&mut App, KeyE
                 "end" => KeyCode::End,
                 "light" => continue,
                 "back" => {
-                    send(app, KeyEvent::new(KeyCode::Char(' '), KeyModifiers::SHIFT));
+                    send(app, KeyEvent::new(KeyCode::Char(' '), Modifiers::SHIFT));
                     continue;
                 }
                 "pgup" => KeyCode::PageUp,
@@ -42,23 +41,23 @@ pub fn press_with(app: &mut App, keys: &str, mut send: impl FnMut(&mut App, KeyE
             rest = &rest[c.len_utf8()..];
             KeyCode::Char(c)
         };
-        send(app, KeyEvent::new(code, KeyModifiers::NONE));
+        send(app, KeyEvent::new(code, Modifiers::NONE));
     }
 }
 
 pub fn frame(app: &App) -> Buffer {
-    let mut buffer = Buffer::empty(Rect::new(0, 0, app.size.0, app.size.1));
+    let mut buffer = Buffer::empty(app.size);
     view::draw(app, &mut buffer);
     buffer
 }
 
 fn css(color: Color, reset: &str) -> String {
-    match color {
-        Color::Rgb(r, g, b) => format!("#{r:02x}{g:02x}{b:02x}"),
-        Color::Green => "#3fa65a".into(),
-        Color::Red => "#d2544c".into(),
-        Color::Yellow => "#b58a1a".into(),
-        Color::DarkGray => "#7a7a7a".into(),
+    match color.intent() {
+        Intent::Rgb => format!("#{:02x}{:02x}{:02x}", color.r, color.g, color.b),
+        Intent::Indexed(2) => "#3fa65a".into(),
+        Intent::Indexed(1) => "#d2544c".into(),
+        Intent::Indexed(3) => "#b58a1a".into(),
+        Intent::Indexed(8) => "#7a7a7a".into(),
         _ => reset.into(),
     }
 }
@@ -86,15 +85,15 @@ fn shot() {
             let cell = &buffer[(x, y)];
             let wide = crate::text::width(cell.symbol()).max(1);
             let (mut fg, mut bg) = (css(cell.fg, &text), css(cell.bg, &ground));
-            if cell.modifier.contains(Modifier::REVERSED) {
+            if cell.attributes.contains(Attributes::INVERSE) {
                 std::mem::swap(&mut fg, &mut bg);
             }
-            let has = |m| cell.modifier.contains(m);
+            let has = |m| cell.attributes.contains(m);
             let extra = format!(
                 "{}{}{}",
-                if has(Modifier::BOLD) { "font-weight:700;" } else { "" },
-                if has(Modifier::UNDERLINED) { "text-decoration:underline;" } else { "" },
-                if has(Modifier::DIM) { "opacity:.65;" } else { "" }
+                if has(Attributes::BOLD) { "font-weight:700;" } else { "" },
+                if has(Attributes::UNDERLINE) { "text-decoration:underline;" } else { "" },
+                if has(Attributes::DIM) { "opacity:.65;" } else { "" }
             );
             let symbol = cell.symbol().replace('&', "&amp;").replace('<', "&lt;");
             write!(html, "<i style='width:{}px;color:{fg};background:{bg};{extra}'>{symbol}</i>", wide as f32 * 8.43)
@@ -111,4 +110,11 @@ pub fn sample(size: (u16, u16)) -> App {
     let mut app = App::new(size);
     app.open(crate::samples::session());
     app
+}
+
+/// A terminal that is not there, for the comment box of a screen drawn alone. One for each test's thread.
+pub fn terminal() -> opentui::App {
+    thread_local!(static UI: &'static opentui::testing::TestApp =
+        Box::leak(Box::new(opentui::testing::TestApp::with_options(80, 24, crate::run::options()))));
+    UI.with(|ui| ui.app().clone())
 }
