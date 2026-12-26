@@ -11,6 +11,7 @@ Use these words in the interface, the code and the docs.
 - **Unknown author**: the label for a change BuildFrame cannot credit to the agent, the user or a shell command it saw.
 - **Earlier Steps**: the ones before the latest, one line each in the list; all but the last few wait behind one row. The Step being read is always listed whole.
 - **Change**: one edited region in one file. "Next change" moves through these.
+- **New**: a change that came after the user last looked at its Session. It stops being new once it was on screen and the user moved past it, or when its file is marked reviewed. An edited change is new again. The user's own edits never are, nor is anything the first time a Session is opened.
 - **Comment**: a note on a line. It follows the line; if the code changes, it is marked "code changed" and keeps the original.
 - **Message**: one or more Comments, or a question, sent to the agent together.
 - **Answer**: the agent's reply to a Message. Only Messages have one in BuildFrame.

@@ -4,10 +4,12 @@ use crate::colours::Terminal;
 use crate::config::{Config, Setting};
 use crate::doc::{Page, Scope};
 use crate::files::{MyTheme, save_settings};
+use crate::fresh::Fresh;
 use crate::geometry::{Geometry, geometry};
 use crate::looks::{LOOKS, Theme};
 use crate::memo::Memo;
 use crate::movement::Glide;
+use crate::search::Search;
 use crate::selecting::Selection;
 use crate::text::files;
 use crate::worker::Source;
@@ -50,6 +52,8 @@ pub enum Picking {
     Target,
     /// The recorded sessions, to switch to, pin or delete.
     Sessions,
+    /// Lines of code that have the words being typed.
+    Lines,
 }
 
 pub struct App {
@@ -84,7 +88,8 @@ pub struct App {
     pub over_step: usize,
     pub settings_at: usize,
     pub follow: bool,
-    pub unseen: usize,
+    pub fresh: Fresh,
+    pub search: Option<Search>,
     pub query: String,
     pub menu_at: usize,
     pub picking: Picking,
@@ -134,7 +139,8 @@ impl App {
             over_step: 0,
             settings_at: 0,
             follow: false,
-            unseen: 0,
+            fresh: Fresh::default(),
+            search: None,
             query: String::new(),
             menu_at: 0,
             picking: Picking::Everything,
@@ -160,8 +166,9 @@ impl App {
         self.loaded = true;
         self.follow = false;
         self.earlier_open = false;
-        self.unseen = 0;
         self.last_mark.clear();
+        self.search = None;
+        self.start_looking();
         if !matches!(self.focus, Focus::Settings | Focus::Menu) {
             self.leave_panel();
         }
@@ -205,9 +212,20 @@ impl App {
             self.session.comments.insert(self.cursor, comment);
         }
         self.last_mark = marks.iter().filter_map(|key| self.find_key(key)).collect();
+        // A Step without changes leaves when its turn ends.
+        let over = old.steps.get(self.over_step).and_then(|o| self.session.steps.iter().position(|s| s.id == o.id));
+        self.over_step = over.unwrap_or(self.over_step.min(self.session.steps.len().saturating_sub(1)));
+        if self.session.steps.is_empty() && self.focus == Focus::Overview {
+            // The last change was committed or undone: nothing is left to have an overview of.
+            self.focus = Focus::Reader;
+        }
         crate::panel::stay_on(self, chosen);
-        if after > before && self.session.steps.last().is_some_and(|s| s.working) {
-            if self.follow && self.focus == Focus::Reader { self.newest() } else { self.unseen += after - before }
+        self.find_fresh();
+        if let Some(search) = self.search.take() {
+            crate::search::look(self, search.words);
+        }
+        if after > before && self.working() && self.follow && self.focus == Focus::Reader {
+            self.newest();
         }
         if !self.session.steps.last().is_some_and(|s| s.working) {
             self.follow = false;
@@ -397,7 +415,6 @@ impl App {
     }
     pub fn toggle_follow(&mut self) {
         self.follow = !self.follow && self.working();
-        self.unseen = 0;
         if self.follow {
             self.newest();
         } else {

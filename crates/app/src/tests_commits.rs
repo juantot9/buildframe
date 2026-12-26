@@ -94,12 +94,12 @@ fn a_session_is_deleted_only_on_the_second_ask_and_never_while_recording() {
     let control =
         |app: &mut crate::app::App, c| crate::input::key(app, KeyEvent::new(KeyCode::Char(c), Modifiers::CTRL));
     control(&mut app, 'd');
-    assert!(app.notice.as_deref().unwrap().contains("still being recorded"));
+    assert!(text(&app).contains("still being recorded"));
     control(&mut app, 'p');
     assert!(app.sessions[0].pinned && text(&app).contains("recording, pinned"));
     press(&mut app, "<down>");
     control(&mut app, 'd');
-    assert!(text(&app).contains("This cannot be undone"));
+    assert!(text(&app).contains("Ctrl+D again deletes \"Work in old\" for good, comments included."));
     assert_eq!(app.sessions.len(), 2);
     control(&mut app, 'd');
     assert_eq!(app.sessions.len(), 1);

@@ -18,6 +18,9 @@ pub enum Command {
     PreviousStep,
     Files,
     Find,
+    Search,
+    Fresh,
+    AllSeen,
     Comments,
     Overview,
     Settings,
@@ -45,6 +48,9 @@ pub const COMMANDS: &[(Command, &str, &str)] = &[
     (Command::PreviousStep, "Previous Step", "← h"),
     (Command::Files, "Steps and files", "Tab"),
     (Command::Find, "Find a file in any Step", "/"),
+    (Command::Search, "Find words in the code of any Step", "Ctrl+F"),
+    (Command::Fresh, "What is new since you last looked", "w"),
+    (Command::AllSeen, "Take everything as looked at", ""),
     (Command::Comments, "My comments and their answers", "v"),
     (Command::Overview, "Overview: everything this session changed", "o"),
     (Command::Settings, "Settings: views, spacing, themes", ","),
@@ -71,6 +77,7 @@ pub enum Entry {
     Send(String, String),
     /// Its place in the list of sessions.
     Session(usize),
+    Line(Place),
 }
 
 pub fn entries(app: &App) -> Vec<Entry> {
@@ -79,6 +86,7 @@ pub fn entries(app: &App) -> Vec<Entry> {
     let title = |info: &SessionInfo| if info.title.is_empty() { "no message yet".into() } else { info.title.clone() };
     match &app.picking {
         Picking::Everything => {}
+        Picking::Lines => return app.search.iter().flat_map(|s| &s.found).map(|p| Entry::Line(*p)).collect(),
         Picking::Commits(list, _) => {
             let shown = |c: &Commit| fits(&format!("{} {} {}", c.title, c.author, c.id));
             return (0..list.len()).filter(|at| shown(&list[*at])).map(Entry::Commit).collect();
@@ -145,6 +153,9 @@ pub fn run(app: &mut App, command: Command) {
             panel::open(app, Tab::Files);
             app.filtering = true;
         }
+        Command::Search => crate::search::open(app),
+        Command::Fresh => app.go_fresh(),
+        Command::AllSeen => app.all_looked_at(),
         Command::Comments => panel::open(app, Tab::Comments),
         Command::Overview => overview::open(app),
         Command::Settings => app.focus = Focus::Settings,
@@ -182,6 +193,8 @@ fn pick_commit(app: &mut App) {
 pub fn open(app: &mut App, picking: Picking) {
     app.focus = Focus::Menu;
     app.picking = picking;
+    // What was said about the page would hide the keys of this window.
+    app.notice = None;
     app.query.clear();
     app.menu_at = 0;
 }
@@ -207,7 +220,7 @@ pub fn choose(app: &mut App) {
     app.query.clear();
     match chosen {
         Some(Entry::Command(command, ..)) => run(app, command),
-        Some(Entry::File(place, _)) => {
+        Some(Entry::File(place, _) | Entry::Line(place)) => {
             app.follow = false;
             app.go(place);
         }
@@ -223,7 +236,7 @@ pub fn choose(app: &mut App) {
                 app.ask = Some(Ask::Show(Source::Session(info.id.clone())));
             }
         }
-        None => {}
+        None => app.search = None,
     }
 }
 

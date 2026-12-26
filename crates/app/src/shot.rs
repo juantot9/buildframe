@@ -30,6 +30,10 @@ pub fn press_with(app: &mut App, keys: &str, mut send: impl FnMut(&mut App, KeyE
                 "pgdn" => KeyCode::PageDown,
                 "end" => KeyCode::End,
                 "light" => continue,
+                "find" => {
+                    send(app, KeyEvent::new(KeyCode::Char('f'), Modifiers::CTRL));
+                    continue;
+                }
                 "back" => {
                     send(app, KeyEvent::new(KeyCode::Char(' '), Modifiers::SHIFT));
                     continue;

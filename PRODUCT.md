@@ -80,7 +80,8 @@ There are five. Add another only when a real problem calls for it.
 ## What is stored
 
 The user's messages, their comments, the answers to messages sent from
-BuildFrame, which files each edit touched, and copies of the changed files. It
+BuildFrame, which files each edit touched, copies of the changed files, and
+which changes the user has looked at, as numbers without their code. It
 does not store the agent's other text, reasoning, tool output or command
 output. Git-ignored files are never copied.
 

@@ -77,6 +77,12 @@ fn cell_of(code: &Code, character: usize) -> u16 {
     width(&shown.chars().take(wanted).collect::<String>())
 }
 
+/// The cells of these characters: the first, and the one after the last. None when the row shows none of them.
+pub fn cells(code: &Code, from: usize, to: usize) -> Option<(u16, u16)> {
+    let (from, to) = (from.max(code.from), to.min(code.from + code.count));
+    (from < to).then(|| (cell_of(code, from), cell_of(code, to)))
+}
+
 /// The character at this column of cells, or the end of what the row shows.
 fn character_at(code: &Code, column: u16) -> usize {
     let hit = (code.from..code.from + code.count).find(|c| column < cell_of(code, c + 1));
@@ -251,8 +257,7 @@ impl App {
             Some(new) => selection.side == if new { Side::New } else { Side::Old },
         };
         let (from, to) = selection.on(place).filter(|_| wanted)?;
-        let (from, to) = (from.max(code.from), to.min(code.from + code.count));
-        (from < to).then(|| (cell_of(code, from), cell_of(code, to)))
+        cells(code, from, to)
     }
 
     /// Whether the keys and the mouse are on the page, with no window over it.

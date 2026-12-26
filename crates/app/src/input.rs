@@ -5,7 +5,7 @@ use crate::config::SETTINGS;
 use crate::menu::{self, Command};
 use crate::view::{Hit, Hits};
 use crate::writing::Writing;
-use crate::{overview, panel};
+use crate::{overview, panel, search};
 use buildframe_core::{Comment, CommentState, Place};
 use opentui::input::{KeyCode, KeyEvent, Modifiers, MouseButton, MouseEvent, MouseEventKind};
 
@@ -16,6 +16,10 @@ pub fn key(app: &mut App, event: KeyEvent) {
         app.quit = true;
         return;
     }
+    let find = event.modifiers.contains(Modifiers::CTRL) && event.code == KeyCode::Char('f');
+    if find && matches!(app.focus, Focus::Reader | Focus::Panel | Focus::Overview) {
+        return menu::run(app, Command::Search);
+    }
     match app.focus {
         Focus::Writing => writing(app, event),
         Focus::Menu => in_menu(app, event),
@@ -23,10 +27,6 @@ pub fn key(app: &mut App, event: KeyEvent) {
         Focus::Settings => in_settings(app, event.code),
         Focus::Overview => in_overview(app, event.code),
         Focus::Reader => reading(app, event),
-    }
-    // Moving in the newest Step is reading it.
-    if app.cursor.step + 1 == app.session.steps.len() {
-        app.unseen = 0;
     }
 }
 
@@ -39,8 +39,11 @@ fn reading(app: &mut App, event: KeyEvent) {
         KeyCode::Char('b') | KeyCode::Backspace => Command::ReadBack,
         KeyCode::Char('/') => Command::Find,
         KeyCode::Char(' ') => Command::ReadOn,
+        KeyCode::Char('n') if app.search.is_some() => return search::go(app, true),
+        KeyCode::Char('p') if app.search.is_some() => return search::go(app, false),
         KeyCode::Char('n') => Command::NextChange,
         KeyCode::Char('p') => Command::PreviousChange,
+        KeyCode::Char('w') => Command::Fresh,
         KeyCode::Char(']') => Command::NextFile,
         KeyCode::Char('[') => Command::PreviousFile,
         KeyCode::Right | KeyCode::Char('l') => Command::NextStep,
@@ -76,6 +79,7 @@ fn moving(app: &mut App, code: KeyCode) {
         KeyCode::PageUp => app.page_by(false, 1),
         KeyCode::Home | KeyCode::Char('g') => app.line(-100_000),
         KeyCode::End | KeyCode::Char('G') => app.line(100_000),
+        KeyCode::Escape if app.search.is_some() => app.search = None,
         KeyCode::Escape => app.notice = None,
         _ => return,
     }
@@ -197,6 +201,7 @@ fn in_menu(app: &mut App, event: KeyEvent) {
         KeyCode::Escape => {
             app.focus = Focus::Reader;
             app.picking = Picking::Everything;
+            app.search = None;
         }
         KeyCode::Enter => menu::choose(app),
         KeyCode::Tab if matches!(app.picking, Picking::Commits(..)) => menu::start_range(app),
@@ -207,13 +212,21 @@ fn in_menu(app: &mut App, event: KeyEvent) {
         KeyCode::Up => app.menu_at = app.menu_at.saturating_sub(1),
         KeyCode::Backspace => {
             app.query.pop();
-            app.menu_at = 0;
+            asked(app);
         }
         KeyCode::Char(c) => {
             app.query.push(c);
-            app.menu_at = 0;
+            asked(app);
         }
         _ => {}
+    }
+}
+
+/// What is looked for in the menu is another thing now.
+fn asked(app: &mut App) {
+    app.menu_at = 0;
+    if app.picking == Picking::Lines {
+        search::typed(app);
     }
 }
 
@@ -253,6 +266,9 @@ pub fn paste(app: &mut App, text: &str) {
     {
         writing.paste(text);
         written(app);
+    } else if app.focus == Focus::Menu {
+        app.query += text.lines().next().unwrap_or_default().trim();
+        asked(app);
     }
 }
 

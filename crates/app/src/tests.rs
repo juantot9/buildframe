@@ -62,12 +62,12 @@ fn live_changes_never_move_the_line_being_read() {
     app.refresh(samples::working(1));
     assert_eq!(app.cursor, cursor);
     assert_eq!(reading(&app), before);
-    assert_eq!(app.unseen, 2);
+    assert_eq!(app.fresh().count(), 2);
     // Following is the one thing that moves it.
     press(&mut app, "f");
     assert_eq!(app.cursor.step, 6);
     app.refresh(samples::working(2));
-    assert_eq!((app.cursor.file, app.unseen), (1, 0));
+    assert_eq!(app.cursor.file, 1);
 }
 
 #[test]

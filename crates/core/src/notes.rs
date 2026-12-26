@@ -1,6 +1,7 @@
 //! Comments, messages and reviewed marks: everything the person adds.
 
 use crate::compose::{self, Part};
+use crate::record::ALIVE_FOR;
 use crate::store::now;
 use crate::{Anchor, Comment, CommentState, FileChange, Place, Project, Result, Session};
 use rusqlite::params;
@@ -15,11 +16,15 @@ struct Saved {
 
 impl Project {
     fn saved(&self, session: &str) -> Result<Vec<Saved>> {
-        let sql = "select step, path, side, line, quote, comments.body, messages.id, state, answer
+        // A bridge that was killed could not write what became of its message, and nobody else will know.
+        let sql = "select step, path, side, line, quote, comments.body, messages.id,
+                   case when state in ('handed', 'working') and (sessions.open = 0 or sessions.seen <= ?2)
+                   then 'unknown' else state end, answer
                    from comments left join messages on messages.id = comments.message
+                   left join sessions on sessions.id = messages.session
                    where comments.session = ?1 order by comments.id";
         let mut query = self.db.prepare_cached(sql)?;
-        let rows = query.query_map([session], |r| {
+        let rows = query.query_map(params![session, now() - ALIVE_FOR], |r| {
             let message: Option<i64> = r.get(6)?;
             Ok(Saved {
                 anchor: Anchor {

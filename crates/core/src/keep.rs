@@ -26,6 +26,7 @@ impl Project {
         )?;
         change.execute("delete from comments where session = ?1", [session])?;
         change.execute("delete from reviewed where session = ?1", [session])?;
+        change.execute("delete from looked where session = ?1", [session])?;
         change.execute("delete from sessions where id = ?1", [session])?;
         change.commit()?;
         self.clean_pictures()

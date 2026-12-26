@@ -77,7 +77,7 @@ fn work(
     if let Err(why) = project.clean(keep) {
         eprintln!("bframe: old sessions could not be cleaned up: {why}");
     }
-    let mut last: Option<Session> = None;
+    let mut last: Option<(Session, Vec<SessionInfo>)> = None;
     let mut looked = Instant::now();
     loop {
         let mut wanted = last.is_none() || project.changed();
@@ -103,8 +103,11 @@ fn work(
                 Source::Latest | Source::Git => project.uncommitted()?,
                 Source::Commits(name) => project.commit_steps(name)?,
             };
-            if last.as_ref() != Some(&session) {
-                last = Some(session.clone());
+            // The list alone may change: a session that opens can take the comments written here.
+            let read = (session, sessions);
+            if last.as_ref() != Some(&read) {
+                last = Some(read.clone());
+                let (session, sessions) = read;
                 crate::parsing::prepare(&session);
                 if !tell(Ok(News { session, sessions, saves })) {
                     return Ok(());

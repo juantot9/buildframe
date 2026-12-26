@@ -233,6 +233,10 @@ impl Theme {
         let style = Style::new().fg(self.p.on_mark).bg(self.p.mark).bold();
         if self.bare() { style.inverse() } else { style }
     }
+    /// Words that a search found.
+    pub fn found(&self) -> Style {
+        Style::new().fg(self.p.note).bg(self.p.ground).inverse()
+    }
     /// Text selected with the mouse.
     pub fn selected(&self) -> Style {
         if self.bare() { Style::new().inverse() } else { Style::new().fg(self.p.on_mark).bg(self.p.mark) }

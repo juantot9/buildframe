@@ -2,11 +2,12 @@
 
 use crate::app::App;
 use crate::screen::{self, Screen};
+use crate::view::Hits;
 use crate::worker::{Source, Worker};
 use crate::{colours, files, input, resume};
 use buildframe_core::Project;
 use opentui::AppOptions;
-use opentui::input::KeyEvent;
+use opentui::input::{KeyEvent, MouseEvent, MouseEventKind};
 use opentui::native::MouseTracking;
 use opentui::style::Color;
 use opentui::theme::Theme;
@@ -60,10 +61,23 @@ pub fn run(source: Source) -> Result<(), String> {
     screen.failed.take().map_or(ended, Err)
 }
 
+/// The mouse, the same way.
+pub fn on_mouse(app: &mut App, event: MouseEvent, hits: &Hits) {
+    // Selecting comes in many small moves and changes no row.
+    if matches!(event.kind, MouseEventKind::Drag(_)) {
+        return input::mouse(app, event, hits);
+    }
+    let in_front = app.in_front();
+    input::mouse(app, event, hits);
+    app.memo.forget();
+    app.moved_past(in_front);
+}
+
 /// One key as the screen takes it: the page eases from where it was, and its kept rows go with the change.
 pub fn on_key(app: &mut App, key: KeyEvent) {
-    let before = app.before();
+    let (before, in_front) = (app.before(), app.in_front());
     input::key(app, key);
     app.memo.forget();
+    app.moved_past(in_front);
     app.glide_from(before);
 }

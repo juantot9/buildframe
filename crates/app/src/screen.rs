@@ -17,6 +17,7 @@ use std::sync::{Arc, Mutex};
 /// The newest reading of the session, on its way from the worker's thread.
 struct Arrived(Arc<Mutex<Option<Reading>>>);
 type Reading = Result<News, String>;
+type Paste = Rc<dyn Fn(&mut Cx<'_>, &str)>;
 
 /// Hands readings to the screen. A new one replaces the one still waiting: while an editor has the terminal,
 /// they would pile up, each a whole session. It says false once the app has ended.
@@ -40,6 +41,8 @@ pub struct Screen {
     /// Cuts the comment box to the rows the page shows of it.
     desk: View,
     on_desk: Option<Textarea>,
+    /// What each comment box does with pasted text.
+    paste: Option<Paste>,
     hits: Hits,
     /// A frame is already on its way.
     drawing: bool,
@@ -63,6 +66,7 @@ impl Screen {
             picture,
             desk,
             on_desk: None,
+            paste: None,
             hits: Hits::new(),
             drawing: false,
             timer: None,
@@ -109,6 +113,12 @@ impl Screen {
             match &wanted {
                 Some(area) => {
                     self.desk.add(area);
+                    // The box would take a paste itself, unseen by the page around it, and it would not be saved.
+                    // Only a handler of its own comes before that.
+                    if let Some(paste) = &self.paste {
+                        let paste = paste.clone();
+                        area.on_paste(move |cx, text| paste(cx, text));
+                    }
                     area.absolute().position(Edge::Left, 0).focus();
                 }
                 None => ui.blur(),
@@ -155,8 +165,7 @@ fn listen(ui: &opentui::App, screen: &Shared) {
         });
         cx.stop_propagation();
     };
-    // The comment box would take a paste itself, unseen by the page around it.
-    screen.borrow().desk.on_paste(paste.clone());
+    screen.borrow_mut().paste = Some(Rc::new(paste.clone()));
     ui.on_paste(paste);
     let at = screen.clone();
     ui.on_mouse(move |cx, mouse| {
@@ -164,11 +173,7 @@ fn listen(ui: &opentui::App, screen: &Shared) {
         let left = matches!(mouse.kind, Down(MouseButton::Left) | Drag(MouseButton::Left) | Up(MouseButton::Left));
         if left || matches!(mouse.kind, ScrollDown | ScrollUp) {
             act(&at, cx, |screen| {
-                input::mouse(&mut screen.app, *mouse, &screen.hits);
-                // Selecting comes in many small moves and changes no row.
-                if !matches!(mouse.kind, Drag(_)) {
-                    screen.app.memo.forget();
-                }
+                run::on_mouse(&mut screen.app, *mouse, &screen.hits);
             });
         }
     });
@@ -220,6 +225,8 @@ fn follow(screen: &Shared, mut now: RefMut<'_, Screen>, cx: &mut Cx<'_>) {
             now.app.memo.forget();
             now.app.loaded = false;
             now.app.session = Default::default();
+            now.app.fresh = Default::default();
+            now.app.search = None;
             now.worker.iter().for_each(|worker| worker.show(source.clone()));
             now.asked = source;
         }

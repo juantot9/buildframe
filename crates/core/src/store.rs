@@ -98,6 +98,10 @@ const CHANGES: &[&str] = &[
     "
     alter table steps add column cleared integer not null default 0;
 ",
+    // The changes the person has looked at (look.rs). No trigger: other windows need not read again.
+    "
+    create table looked(session text not null, change integer not null, primary key(session, change)) without rowid;
+",
 ];
 
 pub fn open(home: &Path) -> Result<Connection> {

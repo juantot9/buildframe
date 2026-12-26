@@ -9,14 +9,13 @@ use crate::view::{Hit, Hits, put, put_right};
 use crate::view_windows::window;
 
 /// The line under the search: how long sessions are kept, or what deleting one means.
-fn summary(app: &App) -> (String, bool) {
+fn summary(app: &App, room: u16) -> (String, bool) {
     let deleting = app.deleting.as_ref().and_then(|(id, _)| app.sessions.iter().find(|s| &s.id == id));
     if let Some(info) = deleting {
-        let title = fit(&info.title, 40, false);
-        return (
-            format!("Delete \"{title}\" and everything written on it? This cannot be undone. Ctrl+D again deletes it."),
-            true,
-        );
+        // The key comes first, and the title is what gives way: the rest must be read before pressing it.
+        let title = if info.title.is_empty() { "no message yet" } else { &info.title };
+        let title = fit(title, room.saturating_sub(46).clamp(8, 40), false);
+        return (format!("Ctrl+D again deletes \"{title}\" for good, comments included."), true);
     }
     let rule = match app.config.keep_days() {
         Some(days) => {
@@ -32,7 +31,7 @@ pub fn draw(app: &App, t: &Theme, buf: &mut Buffer, hits: &mut Hits) {
     let area = window(app, t, "Sessions", (96, height), true, buf);
     let end = area.right();
     put(buf, area.x, area.y, end, &[("Find  ".into(), t.quiet()), (format!("{}▏", app.query), t.bold())]);
-    let (text, warning) = summary(app);
+    let (text, warning) = summary(app, area.width);
     put(buf, area.x, area.y + 1, end, &[(fit(&text, area.width, false), if warning { t.note() } else { t.quiet() })]);
     let room = area.width.saturating_sub(31) as usize;
     let head = format!("  {:<8}{:<room$}{:>7}  {:<11}", "Last", "First message", "Steps", "State");

@@ -39,6 +39,8 @@ pub fn lines(app: &App, items: &[Item], room: u16, timetable: bool, roomy: bool)
             Item::Earlier => {
                 let old: Vec<i64> = behind(app).into_iter().map(|s| app.session.steps[s].started).collect();
                 let words = if app.earlier_open { "fewer".into() } else { format!("{} more", old.len()) };
+                let fresh = !app.earlier_open && behind(app).into_iter().any(|s| app.fresh_in(s) > 0);
+                let words = if fresh { format!("{words}, some new") } else { words };
                 let (from, to) = (when(old[0]), when(old[old.len() - 1]));
                 let span = if from == to { from } else { format!("{from}–{to}") };
                 let span = if width(&words) + width(&span) + 6 > room { String::new() } else { span };
@@ -50,6 +52,7 @@ pub fn lines(app: &App, items: &[Item], room: u16, timetable: bool, roomy: bool)
                 let s = &app.session.steps[*step];
                 let (added, removed) = s.size();
                 let size = if s.files.is_empty() { String::new() } else { format!("+{added} −{removed}") };
+                let size = if app.fresh_in(*step) > 0 { format!("new  {size}") } else { size };
                 let lead = format!("   {} ", stop_glyph(app, *step));
                 let title = s.title.split_whitespace().collect::<Vec<_>>().join(" ");
                 let space = room.saturating_sub(width(&lead) + width(&size) + 2);
@@ -82,6 +85,10 @@ pub fn lines(app: &App, items: &[Item], room: u16, timetable: bool, roomy: bool)
                 };
                 if s.working && !s.files.is_empty() {
                     meta = format!("working  {meta}");
+                }
+                let fresh = app.fresh_in(*step);
+                if fresh > 0 {
+                    meta += &format!("  {fresh} new");
                 }
                 for (row, name) in names.into_iter().enumerate() {
                     let glyph = format!("{} ", stop_glyph(app, *step));
@@ -134,7 +141,9 @@ pub fn lines(app: &App, items: &[Item], room: u16, timetable: bool, roomy: bool)
                 let f = &s.files[*file];
                 let who =
                     if matches!(f.author.short(), "shell" | "shared" | "unknown") { f.author.short() } else { "" };
-                let right = if who.is_empty() { f.size_words() } else { format!("{who}  {}", f.size_words()) };
+                let fresh = app.fresh().any(|p| (p.step, p.file) == (*step, *file));
+                let words = [if fresh { "new" } else { "" }, who, &f.size_words()];
+                let right = words.into_iter().filter(|w| !w.is_empty()).collect::<Vec<_>>().join("  ");
                 let mark = if app.session.is_reviewed(*step, *file) { Role::Done } else { Role::Soft };
                 inside.retain(|folder| tree::is_under(&f.path, folder));
                 let indent = " ".repeat(start + inside.len() * 2);

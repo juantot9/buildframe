@@ -87,9 +87,10 @@ fn step_line(app: &App, t: &Theme, area: Rect, buf: &mut Buffer) {
         buf.set_style(Rect::new(0, 0, area.width, 1), t.mark());
     }
     let mut right: Vec<Span> = Vec::new();
-    if app.unseen > 0 {
-        let word = if app.unseen == 1 { "change" } else { "changes" };
-        right.push((format!("{} new {word}   ", app.unseen), if filled { strong } else { t.ink() }));
+    let fresh = app.fresh().count();
+    if fresh > 0 {
+        let word = if fresh == 1 { "change" } else { "changes" };
+        right.push((format!("{fresh} new {word}   "), if filled { strong } else { t.ink() }));
     }
     if app.follow {
         right.push(("Following   ".into(), if filled { strong } else { t.ink() }));
@@ -128,6 +129,9 @@ fn file_line(app: &App, t: &Theme, area: Rect, buf: &mut Buffer) {
     let Some(file) = step.files.get(app.cursor.file) else { return };
     let mut tail: Vec<Span> = Vec::new();
     let wide = app.size.0 >= 84;
+    if app.is_fresh(app.cursor) {
+        tail.push(("new   ".into(), strong));
+    }
     if app.session.is_reviewed(app.cursor.step, app.cursor.file) {
         tail.push(("✓ reviewed   ".into(), strong));
     } else if app.session.mark(app.cursor.step, app.cursor.file) == Mark::Reopened {
@@ -227,12 +231,21 @@ fn hints(app: &App) -> Vec<(String, String)> {
             vec![hint("Enter", "show it"), hint("Ctrl+P", "pin or unpin"), hint("Ctrl+D", delete), hint("Esc", "close")]
         }
         Focus::Menu if app.picking == Picking::Target => vec![hint("Enter", "send"), hint("Esc", "do not send")],
+        Focus::Menu if app.picking == Picking::Lines => {
+            vec![hint("Enter", "go to it"), hint("↑↓", "choose"), hint("Esc", "close")]
+        }
         Focus::Menu => vec![hint("Enter", "run"), hint("Esc", "close")],
         Focus::Reader if app.session.steps.is_empty() => vec![hint(",", "settings"), hint("?", "everything")],
         Focus::Reader => {
             let mut out = vec![hint("Space", "read on"), hint("b", "back")];
-            if app.unseen > 0 {
-                out.push(hint("f", "follow the agent"));
+            if let Some(at) = crate::search::position(app) {
+                out = vec![("n p".into(), at), hint("Esc", "end the search"), hint("Space", "read on")];
+            }
+            if app.fresh().next().is_some() {
+                out.push(hint("w", "what is new"));
+                if app.working() && !app.follow {
+                    out.push(hint("f", "follow the agent"));
+                }
             }
             out.extend([hint("c", "comment"), hint("m", "reviewed")]);
             if app.session.unsent() > 0 {
@@ -246,7 +259,7 @@ fn hints(app: &App) -> Vec<(String, String)> {
 
 fn footer(app: &App, t: &Theme, area: Rect, buf: &mut Buffer) {
     let end = area.right() - 1;
-    if let Some(notice) = app.notice.as_ref().filter(|_| matches!(app.focus, Focus::Reader | Focus::Panel)) {
+    if let Some(notice) = app.notice.as_ref().filter(|_| !matches!(app.focus, Focus::Writing | Focus::Overview)) {
         put(buf, 2, area.y, end, &[(fit(notice, end.saturating_sub(2), false), t.bold())]);
         return;
     }
@@ -284,7 +297,7 @@ pub fn facts(app: &App) -> String {
     let unique: std::collections::HashSet<&str> =
         steps.iter().flat_map(|s| &s.files).map(|f| f.path.as_str()).collect();
     let mut out = vec![
-        format!("{} Steps", steps.len()),
+        format!("{} Step{}", steps.len(), if steps.len() == 1 { "" } else { "s" }),
         files(unique.len()),
         format!("+{added} −{removed}"),
         format!("{left} left to review"),

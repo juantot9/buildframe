@@ -9,7 +9,7 @@ use crate::panel::{file_glyph, left_words, named};
 use crate::text::{fit, width};
 use crate::tint::sizes;
 use crate::view::{Hit, Hits, Span, bar, put, put_right};
-use buildframe_core::LineKind;
+use buildframe_core::{LineKind, Place};
 use opentui::style::Style;
 
 pub fn draw(app: &App, t: &Theme, g: &Geometry, buf: &mut Buffer, hits: &mut Hits) {
@@ -23,6 +23,11 @@ pub fn draw(app: &App, t: &Theme, g: &Geometry, buf: &mut Buffer, hits: &mut Hit
         let y = area.y + (at - top) as u16;
         let line = Rect::new(area.x, y, area.width, 1);
         draw_row(app, t, row, line, buf);
+        // The rows of a change follow its label.
+        let next = rows.get(at + 1).and_then(|r| r.place).filter(|p| app.is_fresh(*p));
+        if matches!(row.body, Body::Label(_)) && next.is_some() {
+            put_right(buf, area.right().saturating_sub(1), y, &[(" new".into(), t.ink())]);
+        }
         if row.starts {
             start = at as i32 - top as i32;
         }
@@ -188,6 +193,7 @@ fn draw_row(app: &App, t: &Theme, row: &Row, area: Rect, buf: &mut Buffer) {
         }
         Body::Code(line) => {
             draw_code(t, line, area, (on_line, active), buf);
+            draw_found(app, t, row.place, line, area, buf);
             draw_selection(t, app.selected_cells(row.place, line, None), area, buf);
         }
         Body::Split(old, new) => {
@@ -200,10 +206,23 @@ fn draw_row(app: &App, t: &Theme, row: &Row, area: Rect, buf: &mut Buffer) {
             for (at, (line, area, here, place)) in halves.into_iter().enumerate() {
                 if let Some(line) = line {
                     draw_code(t, line, area, (here, active), buf);
+                    draw_found(app, t, place, line, area, buf);
                     draw_selection(t, app.selected_cells(place, line, Some(at == 1)), area, buf);
                 }
             }
         }
+    }
+}
+
+/// Marks the words of a search.
+fn draw_found(app: &App, t: &Theme, place: Option<Place>, code: &Code, area: Rect, buf: &mut Buffer) {
+    let Some(search) = &app.search else { return };
+    let Some(line) = place.and_then(|p| app.session.line(p)) else { return };
+    for (from, to) in crate::search::matches(&line.text, &search.words) {
+        let Some((from, to)) = crate::selecting::cells(code, from, to) else { continue };
+        let x = area.x + GUTTER as u16;
+        let (from, to) = (x + from, (x + to).min(area.right()));
+        buf.set_style(Rect::new(from, area.y, to.saturating_sub(from), 1), t.found());
     }
 }
 

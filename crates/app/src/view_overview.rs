@@ -17,7 +17,12 @@ pub fn draw(app: &App, t: &Theme, area: Rect, buf: &mut Buffer, hits: &mut Hits)
         0,
         end,
         &[(
-            if app.is_loose() { "Everything these commits changed" } else { "Everything this session changed" }.into(),
+            match (app.is_git(), app.is_loose()) {
+                (true, _) => "Everything not committed yet",
+                (_, true) => "Everything these commits changed",
+                _ => "Everything this session changed",
+            }
+            .into(),
             t.bold(),
         )],
     );

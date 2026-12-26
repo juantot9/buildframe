@@ -193,10 +193,11 @@ impl Recorder {
         let tree = self.camera.picture()?;
         if let Some(step) = self.step {
             for path in self.camera.changed(&self.tree, &tree)? {
-                if self.edited.contains(&path) && command.is_none() {
-                    self.credit(step, &path, "agent", "")?;
-                } else if self.shared(&path)? {
+                // First, as this picture may hold the other session's lines next to the agent's own.
+                if self.shared(&path)? {
                     self.credit(step, &path, "shared", "")?;
+                } else if self.edited.contains(&path) && command.is_none() {
+                    self.credit(step, &path, "agent", "")?;
                 } else if let Some(command) = command {
                     self.credit(step, &path, "shell", command)?;
                 } else {

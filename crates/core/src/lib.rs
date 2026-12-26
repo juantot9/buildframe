@@ -7,6 +7,7 @@ mod diff;
 mod error;
 mod git;
 mod keep;
+mod look;
 mod model;
 mod notes;
 mod project;

@@ -7,6 +7,7 @@ mod config;
 mod doc;
 mod editor;
 mod files;
+mod fresh;
 mod geometry;
 mod grammars;
 mod highlight;
@@ -24,6 +25,7 @@ mod run;
 #[cfg(test)]
 mod samples;
 mod screen;
+mod search;
 mod selecting;
 #[cfg(test)]
 mod shot;
@@ -31,6 +33,8 @@ mod shot;
 mod tests;
 #[cfg(test)]
 mod tests_commits;
+#[cfg(test)]
+mod tests_fresh;
 #[cfg(test)]
 mod tests_grammars;
 #[cfg(test)]
@@ -44,11 +48,15 @@ mod tests_resume;
 #[cfg(test)]
 mod tests_screen;
 #[cfg(test)]
+mod tests_search;
+#[cfg(test)]
 mod tests_selecting;
 #[cfg(test)]
 mod tests_typing;
 #[cfg(test)]
 mod tests_walks;
+#[cfg(test)]
+mod tests_worker;
 mod text;
 mod time;
 mod tint;

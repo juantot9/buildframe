@@ -79,6 +79,21 @@ fn a_comment_is_edited_anywhere_in_its_text() {
 }
 
 #[test]
+fn a_pasted_comment_is_seen_whole_and_kept() {
+    let (ui, screen) = started((100, 40));
+    ui.type_text("]jj");
+    ui.advance(Duration::from_millis(120));
+    ui.type_text("c");
+    seen(&ui);
+    ui.paste("One\r\ntwo\nthree");
+    let screen_now = seen(&ui);
+    assert_eq!(row_with(&screen_now, "three"), row_with(&screen_now, "One") + 2, "{screen_now}");
+    ui.press("enter");
+    let screen = screen.borrow();
+    assert_eq!(screen.app.session.comments[&screen.app.cursor].text, "One\ntwo\nthree");
+}
+
+#[test]
 fn a_long_comment_scrolls_in_its_box_and_its_line_stays() {
     let (ui, screen) = started((100, 24));
     ui.type_text("]jj");

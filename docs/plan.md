@@ -24,7 +24,7 @@ Left before the week of daily use:
 - [x] Try it by hand on Windows, in Rex and in WezTerm
 - [x] Find the oldest Claude Code that works: 2.1.336
 
-Known limits: code colours come from a small lexer, not a parser. Side by side, a replaced old line takes a comment only after a click.
+Known limits: side by side, a replaced old line takes a comment only after a click.
 
 How we got here: `docs/design/main-screen-brief.md` and `docs/research/`.
 
@@ -37,7 +37,7 @@ Each stage is used daily before the next one starts.
    - A change whose author is unclear says so.
    - A list of the user's comments, an overview of the whole Session, and files grouped by folder.
    - Settings that apply at once, including inline or side by side, and themes from a file.
-2. **Coming back.** What changed since I last looked, and search inside the diff.
+2. **Coming back.** What changed since I last looked, and search inside the diff. Both are built, at the owner's request, before the week of stage 1 ended.
 3. **Live.** Follow the agent as it edits, and `bframe show`.
 4. **Everywhere.** Pi, Codex and OpenCode; `bframe setup` and `bframe doctor`; Homebrew, install script, WinGet and npm. The program holds OpenTUI's library and
    its FFmpeg (LGPL), so a release ships their notices. **First public release.**
