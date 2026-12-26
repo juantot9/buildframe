@@ -7,7 +7,7 @@ use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-fn git(repo: &Path, args: &[&str]) {
+pub fn git(repo: &Path, args: &[&str]) {
     let settings = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "core.autocrlf=false"];
     let out = Command::new("git").arg("-C").arg(repo).args(settings).args(args).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));

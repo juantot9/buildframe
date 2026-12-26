@@ -88,6 +88,10 @@ fn work(
             looked = Instant::now();
             let saves = saves.load(Ordering::SeqCst);
             let sessions = project.sessions()?;
+            // Deleted, here or by another window, or gone while the terminal was away.
+            if matches!(&source, Source::Session(id) if !sessions.iter().any(|s| s.id == *id)) {
+                source = Source::Latest;
+            }
             if source == Source::Latest
                 && let Some(latest) = sessions.first()
             {

@@ -17,6 +17,7 @@ mod movement;
 mod overview;
 mod panel;
 mod panel_lines;
+mod resume;
 mod run;
 #[cfg(test)]
 mod samples;
@@ -32,6 +33,8 @@ mod tests_commits;
 mod tests_list;
 #[cfg(test)]
 mod tests_memo;
+#[cfg(test)]
+mod tests_resume;
 #[cfg(test)]
 mod tests_screen;
 #[cfg(test)]
@@ -61,6 +64,7 @@ const HELP: &str = "\
 bframe             show what your coding agent changed in this repository
 bframe --git       show what Git has not committed
 bframe <commit>    review a commit, or a range such as main..HEAD
+bframe --session <id>   show one recorded session
 bframe --version
 bframe bridge      used by the adapters inside each harness";
 
@@ -68,8 +72,6 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     let done = match words[..] {
-        [] => run::run(worker::Source::Latest),
-        ["--git"] => run::run(worker::Source::Git),
         ["bridge"] => {
             let input = std::io::BufReader::new(std::io::stdin());
             buildframe_bridge::run(input, std::io::stdout(), &buildframe_core::home()).map_err(|why| why.to_string())
@@ -82,8 +84,10 @@ fn main() -> ExitCode {
             println!("{HELP}");
             Ok(())
         }
-        [name] if !name.starts_with('-') => run::run(worker::Source::Commits(name.into())),
-        _ => Err(format!("bframe does not know this command.\n\n{HELP}")),
+        _ => match resume::source(&words) {
+            Some(source) => run::run(source),
+            None => Err(format!("bframe does not know this command.\n\n{HELP}")),
+        },
     };
     match done {
         Ok(()) => ExitCode::SUCCESS,

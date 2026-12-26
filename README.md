@@ -37,6 +37,19 @@ Start a new session and run `/buildframe`, or `/buildframe always` to record eve
 
 If Claude Code says BuildFrame is not installed, check that `bframe --version` prints 0.2 or later in a new terminal.
 
+## Come back after a restart
+
+When Rex restarts, it can open `bframe` again where it was, on the same session or commits. Rex only does this for programs you trust, so add these lines to its `init.lua`:
+
+```lua
+rex.set("resume.trust.bframe", { command = { "bframe", "--session", rex.match.name } })
+rex.set("resume.trust.bframe-latest", { command = { "bframe" } })
+rex.set("resume.trust.bframe-git", { command = { "bframe", "--git" } })
+rex.set("resume.trust.bframe-commits", { command = { "bframe", rex.match.name } })
+```
+
+Keep them as four rules: with one rule and `flags`, Rex leaves out which session it was. Other terminals that know the [Program Resume Protocol](https://www.superlogical.com/rex/docs/build/program-resume) can do the same.
+
 ## Your data
 
 Everything stays on your computer. Sessions are deleted 30 days after their last change unless you pin them; the Sessions list (`?`, then Sessions) pins and deletes, and Settings change the 30 days. Sessions are kept in `~/Library/Application Support/bframe` on macOS, `~/.local/state/bframe` on Linux and `%LOCALAPPDATA%\bframe` on Windows. Settings are in `~/.config/bframe`, or `%APPDATA%\bframe` on Windows. `BFRAME_HOME` puts both somewhere else.

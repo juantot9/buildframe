@@ -4,8 +4,8 @@
 use crate::app::{App, Ask, Focus};
 use crate::canvas::Buffer;
 use crate::view::{Hit, Hits};
-use crate::worker::{News, Worker};
-use crate::{colours, editor, input, run, view};
+use crate::worker::{News, Source, Worker};
+use crate::{colours, editor, input, resume, run, view};
 use opentui::app::{AppProxy, TimerId};
 use opentui::input::KeyEventKind;
 use opentui::prelude::*;
@@ -31,6 +31,9 @@ pub fn teller(proxy: AppProxy) -> impl Fn(Reading) -> bool + Send + 'static {
 pub struct Screen {
     pub app: App,
     worker: Option<Worker>,
+    /// What was asked to be shown, and what the terminal was last told to bring back.
+    pub asked: Source,
+    told: Option<Source>,
     /// Why the app had to end.
     pub failed: Option<String>,
     picture: Custom<Buffer>,
@@ -54,6 +57,8 @@ impl Screen {
         let screen = Rc::new(RefCell::new(Screen {
             app,
             worker,
+            asked: Source::Latest,
+            told: None,
             failed: None,
             picture,
             desk,
@@ -205,6 +210,8 @@ fn follow(screen: &Shared, mut now: RefMut<'_, Screen>, cx: &mut Cx<'_>) {
         worker.saves.store(now.app.saves, Ordering::SeqCst);
     }
     if now.app.quit || now.failed.is_some() {
+        // Only the person ends it. A terminal that closes does not come here, and brings it back.
+        cx.clear_program_resume();
         cx.quit();
         return;
     }
@@ -214,6 +221,7 @@ fn follow(screen: &Shared, mut now: RefMut<'_, Screen>, cx: &mut Cx<'_>) {
             now.app.loaded = false;
             now.app.session = Default::default();
             now.worker.iter().for_each(|worker| worker.show(source.clone()));
+            now.asked = source;
         }
         Some(Ask::Edit { path, line }) => {
             let root = now.app.project.as_ref().map(|p| p.root().to_path_buf()).unwrap_or_default();
@@ -233,6 +241,13 @@ fn follow(screen: &Shared, mut now: RefMut<'_, Screen>, cx: &mut Cx<'_>) {
             now.app.tick();
         }
         None => {}
+    }
+    if now.app.loaded {
+        let shown = resume::shown(&now.asked, &now.app.session);
+        if now.told.as_ref() != Some(&shown) {
+            resume::report(cx, &shown);
+            now.told = Some(shown);
+        }
     }
     if let Some(timer) = now.timer.take() {
         cx.cancel_timer(timer);

@@ -14,6 +14,7 @@ Done:
 - [x] A Steps list that stays short by itself
 - [x] The app on OpenTUI (it began on ratatui): comments are edited with a real cursor, words and undo
 - [x] Code is selected and copied with the mouse
+- [x] `bframe` comes back after the terminal restarts, where the terminal can do that (Rex)
 - [x] Pin and delete sessions; old ones and the pictures only they used are cleaned up after 30 days, or as set
 
 Left before the week of daily use:

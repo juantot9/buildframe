@@ -3,7 +3,7 @@
 use crate::app::App;
 use crate::screen::{self, Screen};
 use crate::worker::{Source, Worker};
-use crate::{colours, files, input};
+use crate::{colours, files, input, resume};
 use buildframe_core::Project;
 use opentui::AppOptions;
 use opentui::input::KeyEvent;
@@ -32,6 +32,7 @@ pub fn options() -> AppOptions {
 }
 
 pub fn run(source: Source) -> Result<(), String> {
+    let token = resume::take_token();
     let folder = std::env::current_dir().map_err(|why| why.to_string())?;
     let home = buildframe_core::home();
     // Before touching the screen, so a plain sentence is what the user sees.
@@ -41,6 +42,7 @@ pub fn run(source: Source) -> Result<(), String> {
     }
     let unusable = |why: opentui::Error| format!("The terminal could not be used: {why}");
     let ui = opentui::App::new(options()).map_err(unusable)?;
+    ui.set_program_resume_token(token.unwrap_or_default());
     let mut app = App::new(ui.size());
     app.ui = Some(ui.clone());
     app.terminal = ui.palette().and_then(|palette| colours::Terminal::of(&palette));
@@ -49,8 +51,9 @@ pub fn run(source: Source) -> Result<(), String> {
     app.config = files::read_settings();
     app.mine.read();
     app.project = Some(project);
-    let worker = Worker::start(folder, home, source, app.config.keep_days(), screen::teller(ui.proxy()));
+    let worker = Worker::start(folder, home, source.clone(), app.config.keep_days(), screen::teller(ui.proxy()));
     let screen = Screen::start(&ui, app, Some(worker));
+    screen.borrow_mut().asked = source;
     let ended = ui.run().map_err(unusable);
     let mut screen = screen.borrow_mut();
     screen.app.save_typed();
