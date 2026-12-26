@@ -53,6 +53,7 @@ macOS and Linux. The spike ran in Rex and WezTerm on Windows, in background tabs
 - The comment box is OpenTUI's `Textarea`.
 - Selecting code with the mouse is ours (`selecting.rs`), with OpenTUI's mouse events and clipboard. The owner chose it over the reader on `Code` and `LineNumbers`: `Code` does not say where its selection is, so wraps would be copied too; when its text changes, the selection stays on the same cells and not on the same text; and `LineNumbers` has one colour for all numbers, so it cannot show our cursor.
 - News from another thread must not queue one by one: while an editor has the terminal nothing takes them, and at 4,096 OpenTUI refuses more. Only the newest reading waits.
+- Tree-sitter understands a change cut from the middle of a file. It reads about 30 lines in a millisecond, so what it read is kept (`parsing.rs`), and it adds 7.8 MB to the program.
 - Every clock in the app is OpenTUI's `App::now`, so tests move time by hand.
 - Measured: the program is 13.2 MB (it was 3.4). Idle CPU is the same as before, and memory is 11.5 MB (it was 9).
 - Bold and dim together is ambiguous: some terminals show only the one sent last. Our grid keeps only the one laid down last.

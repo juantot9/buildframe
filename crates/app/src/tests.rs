@@ -160,6 +160,9 @@ fn a_huge_step_draws_quickly() {
         app.cursor = Place::start(2, 30);
         app.show_start();
         let start = std::time::Instant::now();
+        app.page().rows();
+        println!("huge Step {option}: {:?} for its first rows", start.elapsed());
+        let start = std::time::Instant::now();
         for _ in 0..20 {
             press(&mut app, "<down>");
             frame(&app);
@@ -259,7 +262,7 @@ fn terminal_colours_are_read_and_stay_readable() {
     let rgb = |c: opentui::style::Color| (c.r, c.g, c.b);
     for own in [SAMPLE_DARK, SAMPLE_LIGHT, plain((229, 229, 229), (0, 0, 0)), plain((0, 0, 0), (255, 255, 255))] {
         let p = own.theme().p;
-        for front in [p.text, p.quiet, p.keyword, p.string, p.number, p.call, p.note, p.plus, p.minus] {
+        for front in [p.text, p.quiet, p.keyword, p.string, p.number, p.call, p.kind, p.note, p.plus, p.minus] {
             for back in [own.ground, rgb(p.panel), rgb(p.here), rgb(p.added), rgb(p.removed)] {
                 assert!(contrast(rgb(front), back) >= 4.5, "{front:?} on {back:?}");
             }
@@ -293,6 +296,7 @@ fn text_is_readable_on_every_fill() {
                 ("string", p.string),
                 ("number", p.number),
                 ("call", p.call),
+                ("type", p.kind),
             ];
             let fills = [
                 ("ground", p.ground),

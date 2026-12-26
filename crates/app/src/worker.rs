@@ -105,6 +105,7 @@ fn work(
             };
             if last.as_ref() != Some(&session) {
                 last = Some(session.clone());
+                crate::parsing::prepare(&session);
                 if !tell(Ok(News { session, sessions, saves })) {
                     return Ok(());
                 }

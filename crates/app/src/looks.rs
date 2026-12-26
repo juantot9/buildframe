@@ -71,6 +71,7 @@ pub struct Palette {
     pub string: Color,
     pub number: Color,
     pub call: Color,
+    pub kind: Color,
 }
 
 impl Palette {
@@ -96,6 +97,7 @@ impl Palette {
             "string" => &mut self.string,
             "number" => &mut self.number,
             "call" => &mut self.call,
+            "type" => &mut self.kind,
             _ => return None,
         })
     }
@@ -105,7 +107,7 @@ const fn hex(value: u32) -> Color {
     Color::hex(value)
 }
 
-const fn palette(v: [u32; 20]) -> Palette {
+const fn palette(v: [u32; 21]) -> Palette {
     Palette {
         ground: hex(v[0]),
         panel: hex(v[1]),
@@ -127,32 +129,33 @@ const fn palette(v: [u32; 20]) -> Palette {
         string: hex(v[17]),
         number: hex(v[18]),
         call: hex(v[19]),
+        kind: hex(v[20]),
     }
 }
 
 const TIMETABLE_LIGHT: Palette = palette([
     0xFFFFFF, 0xF2F5FB, 0x12203A, 0x52607A, 0xC5D0E4, 0x0B3BA6, 0xFFFFFF, 0x0B3BA6, 0xDCE7FC, 0xE6F5EA, 0xB5E2C1,
-    0xFCE9E8, 0xF5C0BC, 0x17612F, 0x9C221C, 0x7A3A00, 0x0B3BA6, 0x17612F, 0x8A4B00, 0x5B2A9B,
+    0xFCE9E8, 0xF5C0BC, 0x17612F, 0x9C221C, 0x7A3A00, 0x0B3BA6, 0x17612F, 0x8A4B00, 0x5B2A9B, 0x005F6B,
 ]);
 const TIMETABLE_DARK: Palette = palette([
     0x0A1836, 0x0F2147, 0xEEF3FF, 0xA6B6DA, 0x2F4778, 0xF2F6FF, 0x0A1836, 0xFFFFFF, 0x1D3870, 0x0D3440, 0x17614F,
-    0x3A1F40, 0x77334F, 0x7FE0A8, 0xFFA3A3, 0xFFCF87, 0x8FBCFF, 0x93DDB0, 0xFFCF87, 0xD0B5FF,
+    0x3A1F40, 0x77334F, 0x7FE0A8, 0xFFA3A3, 0xFFCF87, 0x8FBCFF, 0x93DDB0, 0xFFCF87, 0xD0B5FF, 0x7FDCE8,
 ]);
 const EDITION_LIGHT: Palette = palette([
     0xF8F4EA, 0xF0EADB, 0x2A2420, 0x685C4E, 0xD8CDB8, 0xA8231C, 0xFFFFFF, 0xA8231C, 0xEBE1CB, 0xE5EDD2, 0xC2D79C,
-    0xF6DFD2, 0xEDB8A2, 0x3F5A14, 0x98241B, 0xA8231C, 0x5A3E85, 0x46600F, 0x8A4A08, 0x1F5673,
+    0xF6DFD2, 0xEDB8A2, 0x3F5A14, 0x98241B, 0xA8231C, 0x5A3E85, 0x46600F, 0x8A4A08, 0x1F5673, 0x0F5F57,
 ]);
 const EDITION_DARK: Palette = palette([
     0x1C1815, 0x26211C, 0xEDE4D3, 0xB0A28D, 0x453C33, 0xFF8A73, 0x1C1815, 0xFF9C88, 0x352D25, 0x29311C, 0x4B602A,
-    0x3E231D, 0x7A3A2A, 0xB9D486, 0xFF9C88, 0xFF9C88, 0xCDB2F2, 0xB9D486, 0xF0B96B, 0x92C8E4,
+    0x3E231D, 0x7A3A2A, 0xB9D486, 0xFF9C88, 0xFF9C88, 0xCDB2F2, 0xB9D486, 0xF0B96B, 0x92C8E4, 0x84D3C5,
 ]);
 const AIRPORT_LIGHT: Palette = palette([
     0xFFFFFF, 0xF4F4F4, 0x111111, 0x585858, 0xD2D2D2, 0xFFC917, 0x111111, 0x111111, 0xFFF1B8, 0xE6F5EA, 0xB5E2C1,
-    0xFCE9E8, 0xF5C0BC, 0x17612F, 0x9C221C, 0x111111, 0x1F4E8C, 0x17612F, 0x8A4B00, 0x6B2C91,
+    0xFCE9E8, 0xF5C0BC, 0x17612F, 0x9C221C, 0x111111, 0x1F4E8C, 0x17612F, 0x8A4B00, 0x6B2C91, 0x005F6B,
 ]);
 const AIRPORT_DARK: Palette = palette([
     0x141414, 0x1F1F1F, 0xF5F5F5, 0xADADAD, 0x3D3D3D, 0xFFC917, 0x111111, 0xFFC917, 0x3B3313, 0x15301E, 0x25603A,
-    0x3A1D1D, 0x7A3333, 0x8FDDA8, 0xFFA09A, 0xF5F5F5, 0x9CC4F5, 0x8FDDA8, 0xF2B66D, 0xD3B0F0,
+    0x3A1D1D, 0x7A3333, 0x8FDDA8, 0xFFA09A, 0xF5F5F5, 0x9CC4F5, 0x8FDDA8, 0xF2B66D, 0xD3B0F0, 0x84D9E2,
 ]);
 const TERMINAL: Palette = Palette {
     ground: OWN,
@@ -175,6 +178,7 @@ const TERMINAL: Palette = Palette {
     string: OWN,
     number: OWN,
     call: OWN,
+    kind: OWN,
 };
 const PLAIN: Palette = Palette { rule: OWN, plus: OWN, minus: OWN, note: OWN, ..TERMINAL };
 
@@ -243,6 +247,7 @@ impl Theme {
             Token::Text => Style::new().fg(self.p.string),
             Token::Number => Style::new().fg(self.p.number),
             Token::Call => Style::new().fg(self.p.call),
+            Token::Type => Style::new().fg(self.p.kind),
             Token::Remark => self.quiet(),
         }
     }

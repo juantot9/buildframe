@@ -8,6 +8,7 @@ mod doc;
 mod editor;
 mod files;
 mod geometry;
+mod grammars;
 mod highlight;
 mod input;
 mod looks;
@@ -17,6 +18,7 @@ mod movement;
 mod overview;
 mod panel;
 mod panel_lines;
+mod parsing;
 mod resume;
 mod run;
 #[cfg(test)]
@@ -30,9 +32,13 @@ mod tests;
 #[cfg(test)]
 mod tests_commits;
 #[cfg(test)]
+mod tests_grammars;
+#[cfg(test)]
 mod tests_list;
 #[cfg(test)]
 mod tests_memo;
+#[cfg(test)]
+mod tests_parsing;
 #[cfg(test)]
 mod tests_resume;
 #[cfg(test)]

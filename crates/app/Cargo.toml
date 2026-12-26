@@ -10,7 +10,19 @@ buildframe-bridge.workspace = true
 buildframe-core.workspace = true
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 # The native library must be this exact version (tools/setup).
-opentui = "=0.9.19"
+opentui = { version = "=0.9.19", features = ["tree-sitter"] }
+tree-sitter-bash = "0.25"
+tree-sitter-c = "0.24"
+tree-sitter-css = "0.25"
+tree-sitter-go = "0.25"
+tree-sitter-html = "0.23"
+tree-sitter-java = "0.23"
+tree-sitter-json = "0.24"
+tree-sitter-lua = "0.5"
+tree-sitter-php = "0.26"
+tree-sitter-python = "0.25"
+tree-sitter-toml-ng = "0.7"
+tree-sitter-yaml = "0.7"
 unicode-segmentation = "1"
 unicode-width = "0.2.3"
 

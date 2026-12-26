@@ -1,6 +1,7 @@
 //! Turns part of the session into rows of a page.
 
-use crate::highlight::{Language, Token, tokens};
+use crate::highlight::Token;
+use crate::parsing::{Colours, colours};
 use crate::text::{breaks, day, files, wrap};
 use buildframe_core::*;
 
@@ -236,17 +237,17 @@ impl Page<'_> {
             if !change.label.is_empty() {
                 rows.push(Row::plain(Body::Label(change.label.clone())));
             }
-            let language = crate::highlight::language(&current.path);
+            let colours = colours(&current.path, change);
             let alone = change.lines.iter().all(|l| l.kind == change.lines[0].kind);
             let place = |line| Place { step, file, change: index, line };
             // A change that is all new would leave half of the screen empty.
             if self.split && !alone {
                 for (old, new) in pairs(&change.lines) {
-                    self.pair(change, (old, new), place, language, rows);
+                    self.pair(change, (old, new), place, &colours, rows);
                 }
             } else {
                 for (at, line) in change.lines.iter().enumerate() {
-                    for (n, code) in self.code(line, self.width, language).into_iter().enumerate() {
+                    for (n, code) in self.code(line, self.width, &colours[at]).into_iter().enumerate() {
                         rows.push(Row { place: Some(place(at)), other: None, starts: n == 0, body: Body::Code(code) });
                     }
                     self.notes(place(at), rows);
@@ -260,10 +261,10 @@ impl Page<'_> {
         change: &Change,
         (old, new): (Option<usize>, Option<usize>),
         place: impl Fn(usize) -> Place,
-        language: Language,
+        colours: &Colours,
         rows: &mut Vec<Row>,
     ) {
-        let half = |at: Option<usize>| at.map_or(vec![], |i| self.code(&change.lines[i], self.width / 2, language));
+        let half = |at: Option<usize>| at.map_or(vec![], |i| self.code(&change.lines[i], self.width / 2, &colours[i]));
         let mut before = half(old);
         if let (Some(first), Some(at)) = (before.first_mut(), old) {
             first.number = Some(change.lines[at].old);
@@ -286,8 +287,7 @@ impl Page<'_> {
         self.notes(main, rows);
     }
 
-    fn code(&self, line: &Line, width: usize, language: Language) -> Vec<Code> {
-        let classes = tokens(&line.text, language);
+    fn code(&self, line: &Line, width: usize, classes: &[Token]) -> Vec<Code> {
         let mut chars: Vec<char> = line.text.chars().collect();
         let room = width.saturating_sub(GUTTER + 1).max(12);
         let indent = chars.iter().take_while(|c| **c == ' ').count().min(room / 3);

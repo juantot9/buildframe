@@ -1,4 +1,4 @@
-//! Small stand-ins for a real highlighter and word diff.
+//! A small lexer, for the languages without a grammar (`parsing.rs`).
 
 use std::collections::HashSet;
 use std::sync::OnceLock;
@@ -11,6 +11,7 @@ pub enum Token {
     Number,
     Remark,
     Call,
+    Type,
 }
 
 /// How a family of languages is written. A small lexer, not a parser.

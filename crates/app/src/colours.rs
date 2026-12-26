@@ -70,7 +70,7 @@ impl Terminal {
     }
 
     pub fn theme(&self) -> Theme {
-        let Terminal { text, ground, six: [red, green, yellow, blue, magenta, _] } = *self;
+        let Terminal { text, ground, six: [red, green, yellow, blue, magenta, cyan] } = *self;
         let dark = light(ground) < light(text);
         let rgb = |c: Rgb| Color::rgb(c.0, c.1, c.2);
         let (added, removed) = (mix(ground, green, 0.2), mix(ground, red, 0.2));
@@ -108,6 +108,7 @@ impl Terminal {
             string: read(green),
             number: read(yellow),
             call: read(blue),
+            kind: read(cyan),
         };
         Theme { look: Look::Terminal, p }
     }

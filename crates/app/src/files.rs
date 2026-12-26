@@ -55,7 +55,7 @@ from = Timetable
 background = dark
 
 # Roles: ground panel text quiet rule mark on_mark ink here added added_word
-# removed removed_word plus minus note keyword string number call
+# removed removed_word plus minus note keyword string number call type
 mark = #A6E3A1
 on_mark = #14161C
 ink = #A6E3A1
