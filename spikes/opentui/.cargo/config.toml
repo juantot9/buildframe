@@ -1,0 +1,3 @@
+[env]
+OPENTUI_LIB_DIR = { value = "vendor/opentui-native", relative = true }
+OPENTUI_LIB_HINT = "see spikes/opentui/README.md: unpack OpenTUI's native library into vendor/opentui-native"

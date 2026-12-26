@@ -1,0 +1,18 @@
+[package]
+name = "bframe-opentui-spike"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+opentui = "=0.9.19"
+
+[dev-dependencies]
+portable-pty = "0.9"
+
+# The same as the app's, so sizes compare.
+[profile.release]
+strip = true
+lto = "thin"
+
+[workspace]
