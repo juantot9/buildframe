@@ -242,7 +242,14 @@ impl Recorder {
 
     /// The agent's own edit tool wrote this file.
     pub fn edited(&mut self, path: &str) -> Result<()> {
-        self.edited.insert(self.inside(path));
+        self.edited_together(&[path])
+    }
+
+    /// The same for edits that run at once. One picture can hold them all, so all are named before it is taken.
+    pub fn edited_together(&mut self, paths: &[&str]) -> Result<()> {
+        for path in paths {
+            self.edited.insert(self.inside(path));
+        }
         self.look(None)
     }
 

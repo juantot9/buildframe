@@ -2,11 +2,11 @@
 
 See what your coding agent changed, message by message, and comment on any line. It runs in your terminal, beside the agent.
 
-This is a rewrite in progress. It works with Claude Code and has no release yet, so you build it yourself. See [the product](PRODUCT.md) and [the plan](docs/plan.md).
+This is a rewrite in progress. It works with Claude Code and Pi and has no release yet, so you build it yourself. See [the product](PRODUCT.md) and [the plan](docs/plan.md).
 
 ## Try it
 
-You need Git, [Rust](https://rustup.rs) and Claude Code 2.1.336 or later. On Windows, Rust also needs the Visual Studio C++ Build Tools.
+You need Git, [Rust](https://rustup.rs), and Claude Code 2.1.336 or later or [Pi](https://pi.dev) (tried with 1.11). On Windows, Rust also needs the Visual Studio C++ Build Tools.
 
 ```bash
 git clone -b next https://github.com/juantot9/buildframe
@@ -23,7 +23,7 @@ If you used the first BuildFrame, remove it: it has the same command names. Its 
 npm rm -g @buildframe/cli
 ```
 
-Then in Claude Code, with the path of this folder:
+For Claude Code, type this in it, with the path of this folder:
 
 ```text
 /plugin uninstall buildframe@buildframe
@@ -31,11 +31,17 @@ Then in Claude Code, with the path of this folder:
 /plugin install buildframe@buildframe-next
 ```
 
+For Pi, run this in a terminal, in this folder:
+
+```bash
+pi install ./adapters/pi
+```
+
 Start a new session and run `/buildframe`, or `/buildframe always` to record every session in that folder. In another pane, in the same repository, run `bframe`.
 
 `bframe --git` shows what Git has not committed, with no agent. `bframe main..HEAD`, or any commit or range Git understands, reviews commits: each one is a Step. In the app, `r` picks commits from a list. Comments on commits or uncommitted changes go to an open session in the same repository. In the app, the bottom line shows the useful keys and `?` finds everything. `w` goes through what is new since you last looked, and `Ctrl+F` finds words in the code of every Step. Drag over code to copy it; two clicks take a word and three the line.
 
-If Claude Code says BuildFrame is not installed, check that `bframe --version` prints 0.2 or later in a new terminal.
+If the agent says BuildFrame is not installed, check that `bframe --version` prints 0.2 or later in a new terminal.
 
 ## Come back after a restart
 
@@ -56,4 +62,4 @@ Everything stays on your computer. Sessions are deleted 30 days after their last
 
 ## Work on it
 
-`cargo setup` once, then `cargo test`, `cargo clippy --all-targets` and `cargo fmt`. The adapter is in `adapters/claude`; `BFRAME_BIN` makes it use your own build.
+`cargo setup` once, then `cargo test`, `cargo clippy --all-targets` and `cargo fmt`. The adapters are in `adapters`; `BFRAME_BIN` makes them use your own build.

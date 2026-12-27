@@ -5,7 +5,7 @@
 //! |---|---|
 //! | `hello` | `harness`, `session`, `cwd`, and the adapter's `protocol` |
 //! | `turn-start` | `text`, and an `id`: wait for `go` with it before the agent works |
-//! | `edited` | `path`, after the agent's own edit tool wrote a file |
+//! | `edited` | `path`, after the agent's own edit tool wrote a file; or `paths`, with those still being written |
 //! | `shell-start` | `id`, `command`; wait for `go` with the same `id` |
 //! | `shell-end` | |
 //! | `typed` | `text` the person entered while a turn was running |
@@ -21,7 +21,7 @@
 //!
 //! `protocol` counts the changes that one side cannot ignore in the other, so that an adapter newer
 //! than its `bframe` says so instead of failing quietly. A bridge understands every older adapter;
-//! one with no `protocol` is 0. 1: `turn-start` carries an `id`, answered with `go`.
+//! one with no `protocol` is 0. 1: `turn-start` carries an `id`, answered with `go`. 2: `edited` may carry `paths`.
 
 use buildframe_core::{Ended, Error, Recorder, Result};
 use serde_json::{Value, json};
@@ -33,7 +33,7 @@ use std::time::{Duration, Instant};
 const LOOK_EVERY: Duration = Duration::from_millis(20);
 const BEAT_EVERY: Duration = Duration::from_secs(2);
 /// See the table above. Raise it with a change an older adapter or bridge cannot ignore.
-pub const PROTOCOL: u64 = 1;
+pub const PROTOCOL: u64 = 2;
 
 /// Runs until the adapter closes its side.
 pub fn run(input: impl BufRead + Send + 'static, mut output: impl Write, home: &Path) -> std::io::Result<()> {
@@ -126,7 +126,12 @@ impl Bridge {
                 let ours = self.handed.take_if(|handed| handed == text("text")).is_some();
                 self.recorder.turn_started(text("text"), ours)
             }
-            "edited" => self.recorder.edited(text("path")),
+            "edited" => match value["paths"].as_array() {
+                Some(paths) => {
+                    self.recorder.edited_together(&paths.iter().filter_map(Value::as_str).collect::<Vec<_>>())
+                }
+                None => self.recorder.edited(text("path")),
+            },
             "shell-start" => self.recorder.shell_starting(text("command")),
             "shell-end" => self.recorder.shell_ended(),
             "typed" => {

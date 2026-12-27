@@ -1,0 +1,14 @@
+{
+  "name": "buildframe-pi",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Records what changed in this Pi session, so you can review it in BuildFrame",
+  "type": "module",
+  "license": "MIT",
+  "pi": {
+    "extensions": ["./extension.ts"]
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*"
+  }
+}

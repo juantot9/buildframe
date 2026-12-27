@@ -16,6 +16,7 @@ Done:
 - [x] Code is selected and copied with the mouse
 - [x] Code is coloured by tree-sitter in JavaScript, TypeScript, Rust, Zig, Markdown, Java, Go, Lua, Python, C, PHP, Bash, JSON, TOML, YAML, HTML and CSS; the small lexer does the others
 - [x] `bframe` comes back after the terminal restarts, where the terminal can do that (Rex)
+- [x] The Pi adapter, brought forward from stage 4 at the owner's request
 - [x] Pin and delete sessions; old ones and the pictures only they used are cleaned up after 30 days, or as set
 
 Left before the week of daily use:
@@ -32,14 +33,14 @@ How we got here: `docs/design/main-screen-brief.md` and `docs/research/`.
 
 Each stage is used daily before the next one starts.
 
-1. **Steps and review.** The recorded Session, message by message, including changes made through shell commands; Comments and Answers; Reviewed marks; plain Git changes. Claude Code only. Done when the owner uses it for a full week without going back to the old version.
+1. **Steps and review.** The recorded Session, message by message, including changes made through shell commands; Comments and Answers; Reviewed marks; plain Git changes. Claude Code, and Pi since December 2026. Done when the owner uses it for a full week without going back to the old version.
    - Comments are saved while typing, and changed words are highlighted.
    - A change whose author is unclear says so.
    - A list of the user's comments, an overview of the whole Session, and files grouped by folder.
    - Settings that apply at once, including inline or side by side, and themes from a file.
 2. **Coming back.** What changed since I last looked, and search inside the diff. Both are built, at the owner's request, before the week of stage 1 ended.
 3. **Live.** Follow the agent as it edits, and `bframe show`.
-4. **Everywhere.** Pi, Codex and OpenCode; `bframe setup` and `bframe doctor`; Homebrew, install script, WinGet and npm. The program holds OpenTUI's library and
+4. **Everywhere.** Codex and OpenCode (Pi is built); `bframe setup` and `bframe doctor`; Homebrew, install script, WinGet and npm. The program holds OpenTUI's library and
    its FFmpeg (LGPL), so a release ships their notices. **First public release.**
 5. **Plans.**
 
