@@ -23,6 +23,10 @@ pub fn is_under(path: &str, folder: &str) -> bool {
     }
 }
 
+/// The same for a folder. The top folder holds only files, so no folder is inside it.
+pub fn holds_folder(outer: &str, folder: &str) -> bool {
+    outer != TOP && is_under(folder, outer)
+}
 /// Every file inside this folder, however deep.
 pub fn under(step: &Step, folder: &str) -> Vec<usize> {
     (0..step.files.len()).filter(|f| is_under(&step.files[*f].path, folder)).collect()

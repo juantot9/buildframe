@@ -151,6 +151,18 @@ fn folders_open_one_level_at_a_time_and_are_marked_whole() {
 }
 
 #[test]
+fn a_folder_after_the_top_folder_is_not_inside_it() {
+    let mut paths = vec![".gitignore".to_string()];
+    paths.extend((0..9).map(|n| format!("crates/a{n}.rs")));
+    paths.extend((0..9).map(|n| format!("docs/b{n}.md")));
+    let mut app = with_files(&paths);
+    let screen = text(&app);
+    assert!(screen.contains("▸ top folder") && screen.contains("▸ crates"), "{screen}");
+    choose(&mut app, Item::Folder(5, "top folder".into()));
+    let screen = text(&app);
+    assert!(screen.contains("▾ top folder") && screen.contains("▸ crates"), "{screen}");
+}
+#[test]
 fn sizes_wear_the_colours_of_their_lines() {
     let app = sample((130, 40));
     let t = app.theme();

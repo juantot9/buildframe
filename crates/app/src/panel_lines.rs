@@ -105,12 +105,12 @@ pub fn lines(app: &App, items: &[Item], room: u16, timetable: bool, roomy: bool)
             Item::Folder(step, name) => {
                 let s = &app.session.steps[*step];
                 let list = tree::under(s, name);
-                inside.retain(|f| tree::is_under(name, f));
+                inside.retain(|f| tree::holds_folder(f, name));
                 let indent = " ".repeat(start + inside.len() * 2);
                 let short = inside.last().map_or(name.as_str(), |f| &name[f.len() + 1..]);
                 let open = match items.get(at + 1) {
                     Some(Item::File(_, f)) => tree::is_under(&s.files[*f].path, name),
-                    Some(Item::Folder(_, next)) => tree::is_under(next, name),
+                    Some(Item::Folder(_, next)) => tree::holds_folder(name, next),
                     _ => false,
                 };
                 let (added, removed) =
