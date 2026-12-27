@@ -12,10 +12,10 @@ let turnRunning = false
 let recording = false
 /** Counts the waits for the bridge's `go`, to tell them apart. */
 let settles = 0
-const waiting = new Map<number, () => void>()
+const waiting = new Map<number, (waited: boolean) => void>()
 
 /** What this adapter speaks; see the table in crates/bridge/src/lib.rs. */
-const PROTOCOL = 1
+const PROTOCOL = 3
 
 const RECORDED = 'recorded'
 const ALWAYS = 'always'
@@ -117,7 +117,7 @@ async function listen($: EngineInterface, token: Child): Promise<void> {
   } catch {
     // The session is ending, or the bridge is gone.
   }
-  for (const go of waiting.values()) go()
+  for (const go of waiting.values()) go(false)
   if (child === token) {
     child = undefined
     showRecording($, false)
@@ -136,8 +136,8 @@ function hear(
       $.ui.toast('BuildFrame: bframe is older than its Claude Code plugin. Update bframe, then start a new session.')
     }
   }
-  if (message.type === 'problem') $.ui.toast(`BuildFrame: ${message.why}`)
-  if (message.type === 'go') waiting.get(message.id)?.()
+  if (message.type === 'problem' || message.type === 'notice') $.ui.toast(`BuildFrame: ${message.why}`)
+  if (message.type === 'go') waiting.get(message.id)?.(true)
   if (message.type !== 'submit') return
   submitted = message.text
   const refused = () => {
@@ -263,10 +263,13 @@ async function beforeShell($: EngineInterface, command: string): Promise<void> {
 
 /** Tells the bridge and waits until it has taken its picture. It never waits for long. */
 async function settled($: EngineInterface, message: Record<string, unknown>): Promise<void> {
-  if (child === undefined) return
+  const token = child
+  if (token === undefined) return
   const id = ++settles
-  const ready = new Promise<void>(done => waiting.set(id, done))
+  const ready = new Promise<boolean>(done => waiting.set(id, done))
+  const deadline = $.clock.sleep(500)
   await tell($, { ...message, id })
-  await Promise.race([ready, $.clock.sleep(500)])
+  const waited = (await Promise.race([ready, deadline])) === true
   waiting.delete(id)
+  if (child === token && message.type === 'turn-start') await tell($, { type: 'turn-released', id, waited })
 }

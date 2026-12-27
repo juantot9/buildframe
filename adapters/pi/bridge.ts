@@ -6,7 +6,7 @@ import { join } from 'node:path'
 // crates/bridge/src/lib.rs.
 
 /** What this adapter speaks. */
-const PROTOCOL = 2
+const PROTOCOL = 3
 
 export interface Heard {
   /** Enter this as the person's message. */
@@ -52,7 +52,7 @@ async function findProgram(): Promise<{ program?: string; old: boolean }> {
 
 export class Bridge {
   private waits = 0
-  private readonly waiting = new Map<number, () => void>()
+  private readonly waiting = new Map<number, (waited: boolean) => void>()
   private readonly gone: Promise<void>
   private closing = false
   private alive = true
@@ -69,7 +69,7 @@ export class Bridge {
         if (!this.alive) return
         this.alive = false
         this.answered('BuildFrame could not start.')
-        for (const go of this.waiting.values()) go()
+        for (const go of this.waiting.values()) go(false)
         done()
         if (!this.closing) heard.lost()
       }
@@ -118,7 +118,8 @@ export class Bridge {
       this.closing = true
       this.answered(message.why ?? 'BuildFrame cannot record here.')
     }
-    if (message.type === 'go' && message.id !== undefined) this.waiting.get(message.id)?.()
+    if (message.type === 'notice') this.heard.problem(message.why ?? 'BuildFrame missed a picture.')
+    if (message.type === 'go' && message.id !== undefined) this.waiting.get(message.id)?.(true)
     if (message.type === 'submit' && message.text !== undefined) this.heard.submit(message.text)
   }
 
@@ -130,10 +131,11 @@ export class Bridge {
   async settled(message: Record<string, unknown>): Promise<void> {
     if (!this.alive || this.closing) return
     const id = ++this.waits
-    const ready = new Promise<void>(done => this.waiting.set(id, done))
+    const ready = new Promise<boolean>(done => this.waiting.set(id, done))
     this.tell({ ...message, id })
-    await Promise.race([ready, sleep(500)])
+    const waited = (await Promise.race([ready, sleep(500)])) === true
     this.waiting.delete(id)
+    if (message.type === 'turn-start') this.tell({ type: 'turn-released', id, waited })
   }
 
   /** Closing its input lets the bridge save and leave by itself. The next one must not start before that. */

@@ -7,6 +7,8 @@ use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::HashSet;
 use std::path::Path;
 
+mod turn_picture;
+
 /// How long an unclear outcome waits for the harness to show what it did with typed text.
 const UNCLEAR_FOR: i64 = 3_000;
 /// A bridge not heard from for this long is gone.
@@ -44,6 +46,8 @@ pub struct Recorder {
     /// The last picture, and when it was taken.
     tree: String,
     pictured: i64,
+    /// A missed picture left a gap, so the next one cannot say who did what.
+    uncertain: bool,
     step: Option<i64>,
     edited: HashSet<String>,
     command: Option<String>,
@@ -72,6 +76,7 @@ impl Recorder {
             session: session.into(),
             tree: tree.clone(),
             pictured: at,
+            uncertain: false,
             step: None,
             edited: HashSet::new(),
             command: None,
@@ -190,11 +195,20 @@ impl Recorder {
 
     /// Takes a picture and credits what is new in it.
     fn look(&mut self, command: Option<&str>) -> Result<()> {
-        let tree = self.camera.picture()?;
+        let result = self.camera.picture().and_then(|tree| self.record_picture(&tree, command));
+        if matches!(result, Err(Error::Git(_))) {
+            self.uncertain = true;
+        }
+        result
+    }
+
+    fn record_picture(&mut self, tree: &str, command: Option<&str>) -> Result<()> {
         if let Some(step) = self.step {
-            for path in self.camera.changed(&self.tree, &tree)? {
-                // First, as this picture may hold the other session's lines next to the agent's own.
-                if self.shared(&path)? {
+            for path in self.camera.changed(&self.tree, tree)? {
+                // Before crediting the agent, rule out a gap and changes from another session.
+                if self.uncertain {
+                    self.credit(step, &path, "unknown", "")?;
+                } else if self.shared(&path)? {
                     self.credit(step, &path, "shared", "")?;
                 } else if self.edited.contains(&path) && command.is_none() {
                     self.credit(step, &path, "agent", "")?;
@@ -206,22 +220,17 @@ impl Recorder {
             }
         }
         self.edited.clear();
-        self.keep(&tree)
+        self.keep(tree)?;
+        self.uncertain = false;
+        Ok(())
     }
 
-    /// A turn began with this text. `ours` when it is the message we handed over.
-    pub fn turn_started(&mut self, text: &str, ours: bool) -> Result<()> {
+    fn start_step(&mut self, text: &str, ours: bool) -> Result<()> {
         if let Some(unclear) = self.unclear.take() {
             // The typed text got its own turn, so it never joined ours.
             let state = if unclear.typed.trim() == text.trim() { "done" } else { "unknown" };
             self.settle(unclear.id, state)?;
         }
-        if self.step.is_some() {
-            self.turn_ended(Ended::Failed, None)?;
-        }
-        let tree = self.camera.picture()?;
-        self.between(&tree, "yours", "Your edits")?;
-        self.keep(&tree)?;
         let mut message = None;
         let mut title = text.trim().to_string();
         if let Some(own) = self.ours.as_mut().filter(|_| ours) {
@@ -236,7 +245,8 @@ impl Recorder {
         }
         self.typed = None;
         self.edited.clear();
-        self.step = Some(self.new_step(if message.is_some() { "here" } else { "message" }, &title, &tree, message)?);
+        let kind = if message.is_some() { "here" } else { "message" };
+        self.step = Some(self.new_step(kind, &title, &self.tree, message)?);
         Ok(())
     }
 
@@ -287,12 +297,14 @@ impl Recorder {
     }
 
     pub fn turn_ended(&mut self, how: Ended, answer: Option<&str>) -> Result<()> {
-        self.look(None)?;
+        let picture = self.look(None);
+        // Missing the picture must not leave the turn running or lose a Message's answer.
         if let Some(step) = self.step.take() {
             self.db.execute("update steps set ended = ?2 where id = ?1", params![step, now()])?;
         }
+        self.command = None;
         let Some(own) = self.ours.take_if(|o| o.running) else {
-            return Ok(());
+            return picture;
         };
         self.db.execute("update messages set answer = ?2 where id = ?1", params![own.id, answer])?;
         match (self.typed.take(), how) {
@@ -301,7 +313,7 @@ impl Recorder {
             (_, Ended::Stopped) => self.settle(own.id, "stopped")?,
             (_, Ended::Failed) => self.settle(own.id, "failed")?,
         }
-        Ok(())
+        picture
     }
 
     fn settle(&self, message: i64, state: &str) -> Result<()> {
